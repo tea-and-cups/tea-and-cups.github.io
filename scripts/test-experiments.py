@@ -8,6 +8,7 @@ experiments.py の関数をそのまま呼ぶ（テスト側で判定を再実�
 
 確かめること:
   1. 採用 → 実行中 → 集計 → 判定案（継続／戻し／延長）→ 戻しで設定値が既定に戻る／標準で設定値が残る
+     （標準は、種別「設定」の継続判定のほか、種別「ルール」の継続判定のあと standardize でも入る）
   2. 判定までの日数の下限・KEYS に無い設定キーの拒否（台帳は書き換わらない）
   3. 範囲の当てはめ（pin>=・channel=・slug=）
   4. 延長の上限（1回）
@@ -69,6 +70,15 @@ def run(fn, *args, **kwargs):
             return fn(*args, **kwargs)
         except ex.ExperimentError:
             return 1
+
+
+def _main_exit(argv):
+    """ex.main(argv) の終了コード。引数エラー（argparse の SystemExit）は 2 を返す。標準出力・標準エラーは捨てる。"""
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            return ex.main(argv)
+        except SystemExit as exc:
+            return exc.code
 
 
 PROPOSALS = [
@@ -477,6 +487,49 @@ def main():
         check("標準になった対象（pin-hook）には新しい実験を採用できる", run(ex.cmd_adopt, audit, ["P-10"], today=ADOPT_DAY) == 0)
         check("継続判定済み（標準化待ち）のルールの対象（post-text）には新しい実験を採用できる",
               run(ex.cmd_adopt, audit, ["P-12"], today=ADOPT_DAY) == 0)
+
+        # --- standardize（継続判定済みのルールを「標準」にして台帳を閉じる） ---
+        out_std = os.path.join(tmp, "out-std")
+        _rc, _st, status = measure(out_std)
+        check("standardize 前: EX-0005（ルール・継続判定済み）は standardization_pending にある・list に標準化待ちで出る",
+              "EX-0005" in status["standardization_pending"], str(status["standardization_pending"]))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ex.cmd_list(today=WEEK_END)
+        check("standardize 前: list に EX-0005 が「継続判定済み・標準化待ち」で出る",
+              "EX-0005\t継続判定済み・標準化待ち" in buf.getvalue(), buf.getvalue())
+        before = ledger_bytes()
+        for label, args in (("D番号なし", ("EX-0005", "")), ("D番号の形が違う", ("EX-0005", "D-12")),
+                            ("台帳に無い実験ID", ("EX-0099", "D-9999")),
+                            ("継続判定前（延長中の実行中）", ("EX-0003", "D-9999")),
+                            ("すでに標準（設定の継続）", ("EX-0001", "D-9999")),
+                            ("戻し", ("EX-0002", "D-9999")), ("戻し（ルール）", ("EX-0004", "D-9999"))):
+            check("standardize 拒否: %s（台帳は変わらない）" % label,
+                  run(ex.cmd_standardize, *args, today=WEEK_END) == 1 and ledger_bytes() == before)
+        setting_before = ex.active_setting(KEY, slug="s-a", default="既定")
+        check("standardize EX-0005 --d D-9999 → 終了コード0",
+              run(ex.cmd_standardize, "EX-0005", "D-9999", today=WEEK_END) == 0)
+        r5 = by_id(ex.load_ledger(), "EX-0005")
+        check("標準化: 状態は標準・判定は継続のまま・根拠と D番号に追記",
+              (r5["状態"], r5["判定"]) == ("標準", "継続 2026-09-30")
+              and r5["根拠"].endswith("；標準化: D-9999（2026-09-30）") and r5["D番号"].endswith("D-9999"), str(r5))
+        check("標準化: 種別はルールのまま（設定値の取得には影響しない）",
+              r5["種別"] == "ルール" and ex.active_setting(KEY, slug="s-a", default="既定") == setting_before)
+        _rc, _st, status = measure(out_std)
+        check("standardize 後: standardization_pending から EX-0005 が外れ、実行中の実験にも出ない",
+              "EX-0005" not in status["standardization_pending"] and "EX-0005" not in {e["id"] for e in status["experiments"]},
+              str(status["standardization_pending"]))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ex.cmd_list(today=WEEK_END)
+        check("standardize 後: list に EX-0005 が出ない", "EX-0005" not in buf.getvalue(), buf.getvalue())
+        check("標準化済みの行を、もう一度 standardize・judge するのは拒否",
+              run(ex.cmd_standardize, "EX-0005", "D-9999", today=WEEK_END) == 1
+              and run(ex.cmd_judge, "EX-0005", "戻し", "再", today=WEEK_END) == 1)
+        check("標準化後も、同じ対象に新しい実験を採用できる（busy_targets に入らない）",
+              "EX-0005" not in {i for ids in status["busy_targets"].values() for i in ids})
+        check("main: standardize は --d が無ければ引数エラー（台帳は変わらない）",
+              _main_exit(["standardize", "EX-0006"]) == 2)
 
         # --- 9. gateway: 新しい必須節（足りない節があれば無効）と judge-due の呼び出し（S-0027 ②） ---
         def section_check(headers, required):

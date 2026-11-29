@@ -797,6 +797,7 @@ def case_g(results, root):
 def case_h(results, root):
     """L090: カテゴリEの「初の」は「最初の」「当初の」に当たらず、「日本初」「初の国産」には当たる。
     L049: check-anchor-consistency.py --fix は、見出しが1つに決まる行だけ1列目へアンカーを付ける。
+    L049・L123: まとめ・FAQ の見出しは付与先にしない・項目で始まる見出しを優先・商品名の列のヘッダー行にも付ける。
     一時ディレクトリのダミー記事だけを使う（node の github-slugger は本物）。"""
     import contextlib, io
     fs = _load("check-fact-source.py")
@@ -847,6 +848,71 @@ def case_h(results, root):
         code, text, after = call("case-h-dup", "--fix")
         results.append(("--fix: 同名の見出しが2つある行は直さない",
                         "| ストレート型 | 軽い |" in after and "[ストレート型](#" not in after, after))
+
+        # L123: 行ラベルがまとめ・FAQ の見出しに含まれるだけなら、付けない・要求しない
+        label = nl.join([
+            "## 比較", "", "| | A商品 |", "|---|---|", "| ベース | 軽い |", "", "## まとめ：ベースと形状で選ぶ", "", "本文。",
+            "", "## よくある質問", "", "### Q. ベースとは何ですか？", "", "本文。", ""])
+        _article(root, "case-h-label", label)
+        code, text, after = call("case-h-label", "--fix")
+        results.append(("L123: --fix は行ラベルをまとめ・FAQ の見出しへ付けない",
+                        "| ベース | 軽い |" in after and "[ベース](#" not in after, text + after))
+        code, text, _ = call("case-h-label")
+        results.append(("L123: まとめ・FAQ の見出しに含まれるだけの行ラベルは、リンクが無くても通る", code == 0, text))
+        # 表の1列目からまとめ・FAQ の見出しへのリンクは NG（--revise は警告）
+        wrong = label.replace("| ベース | 軽い |", "| [ベース](#まとめベースと形状で選ぶ) | 軽い |")
+        _article(root, "case-h-wrong", wrong)
+        code, text, _ = call("case-h-wrong")
+        results.append(("L123: 表の1列目がまとめの見出しを指すリンク → NG・その行を示す",
+                        code == 1 and "リンク先" in text and "まとめ：ベースと形状で選ぶ" in text and "ベース →" in text, text))
+        code, text, _ = call("case-h-wrong", "--revise")
+        results.append(("L123: --revise は同じリンクを警告だけで通す", code == 0 and "【警告】" in text, text))
+
+        # 項目を含む見出しが複数あっても、項目で始まる見出しが1つなら付ける（11-21の型）
+        multi = nl.join([
+            "## 比較", "", "| 種類 | 特徴 |", "|---|---|", "| グラニュー糖 | 軽い |", "",
+            "## グラニュー糖：定番", "", "本文。", "", "## 商品", "", "### 1. 製菓用グラニュー糖 1kg", "", "本文。", ""])
+        _article(root, "case-h-multi", multi)
+        code, text, after = call("case-h-multi", "--fix")
+        results.append(("--fix: 項目を含む見出しが2つでも、項目で始まる見出しが1つならそこへ付ける",
+                        "| [グラニュー糖](#グラニュー糖定番) | 軽い |" in after, text + after))
+        multi2 = multi.replace("## グラニュー糖：定番", "## グラニュー糖：もう一つ").replace("## 商品", "## グラニュー糖：定番")
+        _article(root, "case-h-multi2", multi2)
+        code, text, after = call("case-h-multi2", "--fix")
+        results.append(("--fix: 項目で始まる見出しが2つなら直さない（NGで止める）",
+                        "[グラニュー糖](#" not in after and call("case-h-multi2")[0] == 1, text + after))
+
+        # D-0040・L049: 商品名を列に並べた表のヘッダー行（1列目が空）
+        trans = nl.join([
+            "## 3点を比べる", "", "| | 商品アルファ（甲社） | 商品ベータ（乙社） |", "|---|---|---|",
+            "| 形状 | 茶葉 | ティーバッグ |", "", "## おすすめの2点", "", "### 1. 甲社 アルファ", "", "本文。", "",
+            "### 2. 乙社 ベータ", "", "本文。", "", "## まとめ：形状で選ぶ", "", "本文。", ""])
+        _article(root, "case-h-trans", trans)
+        code, text, _ = call("case-h-trans")
+        results.append(("ヘッダー行の商品名にリンクが無い → NG・付けるリンクを示す",
+                        code == 1 and "ヘッダー行のアンカー" in text and "(#1-甲社-アルファ)" in text
+                        and "(#2-乙社-ベータ)" in text, text))
+        code, text, after = call("case-h-trans", "--fix")
+        results.append(("--fix: ヘッダー行の列 k を「k. 〜」の見出しへ付ける（行ラベル「形状」は触らない）",
+                        "| [商品アルファ（甲社）](#1-甲社-アルファ) | [商品ベータ（乙社）](#2-乙社-ベータ) |" in after
+                        and "| 形状 | 茶葉" in after and text.count("アンカー自動付与: ") == 2, text + after))
+        code, text, _ = call("case-h-trans")
+        results.append(("--fix 後はチェックが通る", code == 0, text))
+        code, text, after2 = call("case-h-trans", "--fix")
+        results.append(("ヘッダー行の --fix も2回目に何も変えない（冪等）", after2 == after and "対象なし" in text, text))
+        code, text, _ = call("case-h-trans", "--revise")
+        results.append(("ヘッダー行の商品名にリンクがあれば --revise でも通る", code == 0, text))
+        _article(root, "case-h-trans2", trans.replace("### 1. 甲社 アルファ", "### 甲社 アルファ")
+                 .replace("### 2. 乙社 ベータ", "### 乙社 ベータ"))
+        code, text, _ = call("case-h-trans2")
+        results.append(("ヘッダー行にリンクが1つも無く、対応する見出しも決まらない → NG（付けられない行は止める）",
+                        code == 1 and "決まりません" in text, text))
+        _article(root, "case-h-trans3", trans)
+        code, text, _ = call("case-h-trans3", "--revise")
+        results.append(("ヘッダー行のリンク漏れは --revise なら警告だけで通す", code == 0 and "【警告】" in text, text))
+        _article(root, "case-h-notrans", trans.replace("| | 商品アルファ", "| 項目 | 商品アルファ"))
+        code, text, _ = call("case-h-notrans")
+        results.append(("ヘッダー行の1列目が空でない表は、ヘッダー行を見ない", code == 0, text))
     finally:
         ac.DRAFTS_DIR = old_dir
 

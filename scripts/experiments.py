@@ -5,7 +5,8 @@ r"""Growth Agent の「元に戻せる実験」の台帳 data/experiments.tsv �
   実験ID／状態／種別／対象／内容／設定キー／設定値／範囲／主指標／開始日／判定日／延長／判定／根拠／D番号
   - 状態: 実装待ち／実行中／標準／戻し／不採用
       実装待ち = 種別「ルール」で、窓口の指示文による実装を待っている
-      標準     = 効いたので格上げした（種別「設定」の継続）。設定値は以後も有効
+      標準     = 効いたので格上げした。種別「設定」は継続判定で自動的に、種別「ルール」は継続判定のあと
+                 standardize で窓口の指示を実装し終えたときに入る。設定の設定値は以後も有効
   - 範囲: 「pin>=NNN」「channel=twitter」「slug=a,b」などを「＋」でつないだ形。
     設定値の適用条件と集計の対象を、この1列で兼ねる。空欄は全体。
   - 延長: 判定日を7日延ばした回数（0 か 1）
@@ -19,6 +20,7 @@ r"""Growth Agent の「元に戻せる実験」の台帳 data/experiments.tsv �
   python site/scripts/experiments.py measure --week-end YYYY-MM-DD --out <ディレクトリ>
   python site/scripts/experiments.py judge <EX-NNNN> 継続|戻し|延長 --reason "<根拠>" [--d D-NNNN]
   python site/scripts/experiments.py judge-due --week-end YYYY-MM-DD [--status <experiments-status.json>]
+  python site/scripts/experiments.py standardize <EX-NNNN> --d D-NNNN
 
 adopt: 監査の「## 新しい実験の提案」節の ```tsv ブロックから、指定した提案番号の行だけを台帳へ足す。
   同じ「対象」に状態が実装待ち・実行中（継続判定済みを除く）の行があれば拒否する（S-0027 ②）。
@@ -47,8 +49,11 @@ measure: experiments-status.json・pin-14d.json・sns-posts-7d.json を --out �
   判定案: 判定日に達し、後が前より上なら継続、以下なら戻し。対象が0件（または比べる前が0件）なら、
   延長0で延長・延長1で戻し。件数が少ないことは保留の理由にしない。判定日前は「途中」。
 judge: 戻し=状態を戻しにする（設定値はその時点で無効）。継続=種別「設定」は標準にして設定値を残す／
-  種別「ルール」は判定欄に継続と記録するだけ（標準化は窓口の指示で行う）。延長=判定日を7日延ばす（上限1回）。
-  実装待ちの行に戻しを付けると不採用になる。
+  種別「ルール」は判定欄に継続と記録するだけ（標準化は窓口の指示で行い、そのあと standardize で台帳を閉じる）。
+  延長=判定日を7日延ばす（上限1回）。実装待ちの行に戻しを付けると不採用になる。
+standardize: 状態が「実行中」で判定が「継続 …」の行（標準化待ち）だけを、状態「標準」にする。窓口の指示で標準のルールに
+  格上げし終えたときに使う。--d に標準化の D番号（D-NNNN）が要る。根拠と D番号の欄に追記する。標準になった行は
+  list・measure の standardization_pending・busy_targets から外れる（判定・集計の対象にもならない）。
 judge-due: 判定日が --week-end 以前の実行中の行（継続判定済みを除く）に、measure の判定案（継続／戻し／延長）を
   judge と同じ処理で記録する（根拠「中央値 前X 後Y 件数n/m」）。--status があればその判定案を使う（週次 gateway が
   監査の有効判定のあとに呼ぶ）。ルール型の戻しは「RULE_REVERT_NEEDED EX-NNNN」を出す（コードは窓口の指示で戻す）。
@@ -508,6 +513,26 @@ def cmd_judge(ex_id, verdict, reason, d_number="", today=None):
         row["D番号"] = ("%s・%s" % (row["D番号"], d_number)) if row["D番号"] else d_number
     save_ledger(rows)
     print("%s\t%s\t判定日 %s\t延長 %s\t%s" % (ex_id, row["状態"], row["判定日"], row["延長"], row["判定"] or "-"))
+    return 0
+
+
+def cmd_standardize(ex_id, d_number, today=None):
+    """継続判定済み（状態「実行中」・判定「継続 …」）の行を状態「標準」にする。種別は問わない。
+    標準化（ルールの格上げ）の実装は窓口の指示で済んでいる前提で、台帳だけを閉じる。"""
+    today = today or dt.date.today()
+    if not re.match(r"^D-\d{4}$", d_number or ""):
+        raise ExperimentError("--d に標準化の D番号（D-NNNN）が要ります: %s" % (d_number or "（空）"))
+    rows = load_ledger()
+    row = _find(rows, ex_id)
+    if row["状態"] != "実行中" or not row["判定"].startswith("継続"):
+        raise ExperimentError("%s は標準化できる状態ではありません（状態 %s・判定 %s）。実行中で継続判定済みの行だけです"
+                              % (ex_id, row["状態"], row["判定"] or "なし"))
+    row["状態"] = "標準"
+    note = "標準化: %s（%s）" % (d_number, today.isoformat())
+    row["根拠"] = ("%s；%s" % (row["根拠"], note)) if row["根拠"] else note
+    row["D番号"] = ("%s・%s" % (row["D番号"], d_number)) if row["D番号"] else d_number
+    save_ledger(rows)
+    print("%s\t%s\t判定日 %s\t延長 %s\t%s" % (ex_id, row["状態"], row["判定日"], row["延長"], row["判定"]))
     return 0
 
 
@@ -1206,6 +1231,9 @@ def build_parser():
     p = sub.add_parser("judge-due")
     p.add_argument("--week-end", required=True)
     p.add_argument("--status", default=None, help="measure が書いた experiments-status.json（任意）")
+    p = sub.add_parser("standardize")
+    p.add_argument("ex_id")
+    p.add_argument("--d", required=True, help="標準化の D番号（D-NNNN）")
     return parser
 
 
@@ -1230,6 +1258,8 @@ def main(argv=None):
             return cmd_measure(week_end, args.out)
         if args.command == "judge":
             return cmd_judge(args.ex_id, args.verdict, args.reason, args.d)
+        if args.command == "standardize":
+            return cmd_standardize(args.ex_id, args.d)
     except (ExperimentError, OSError, ValueError) as exc:
         print("【エラー】%s" % exc, file=sys.stderr)
         return 1

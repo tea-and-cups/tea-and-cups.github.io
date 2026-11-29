@@ -30,13 +30,21 @@ github-slugger の同一インスタンスで文書順に slug() を適用し、
   アンカーリンクが1つでもあれば通す。無ければ、新規公開は不合格、--revise は【警告】だけで通す
   （既存記事の改修を関係のない表で止めないため）。リンク先IDの実在は上の一般判定が行う。
 
+  表の項目の対象にする見出し・リンク先の見出し（L123）: まとめ・よくある質問・FAQ・Q.・出典・参考・おわりになどの、
+  項目の詳細ではない見出しは、項目との照合にも --fix の付与先にも使わない。表の1列目・ヘッダー行からそれらの
+  見出しへのリンクがあれば、新規公開は不合格、--revise は【警告】だけで通す。
+  商品名を列に並べた表（ヘッダー行の1列目が空）のヘッダー行（L049・D-0040）: 列 k の商品名には、表より後の
+  「k. 〜」の詳細見出しへのリンクが要る。その見出しが1つに決まる列にリンクが無い、またはヘッダー行にリンクが
+  1つも無ければ、新規公開は不合格、--revise は【警告】だけで通す。
+
 使い方:
   python site/scripts/check-anchor-consistency.py <slug>
   python site/scripts/check-anchor-consistency.py <slug> --revise   比較表の項目の判定を警告にとどめる
   python site/scripts/check-anchor-consistency.py <slug> --fix      下書きの表の1列目へアンカーを自動で付ける（L049）
     対象は下書き（output/articles/<slug>.md）だけ。上のチェックが不合格にする行のうち、1列目にリンクが無く、
-    対応する H2・H3 見出しが1つに決まる行だけ [項目](#見出しID) にする。見出しが無い・2つ以上の行は触らず、
-    チェックが従来どおりNGにする。publish-article.py が新規公開（--dry-run を含む）のチェック前に呼ぶ。
+    対応する H2・H3 見出し（まとめ・FAQ などを除く）が1つに決まる行だけ [項目](#見出しID) にする。
+    商品名を列に並べた表は、ヘッダー行の列 k を「k. 〜」の見出しへ付ける。
+    見出しが無い・2つ以上の行は触らず、チェックが従来どおりNGにする。publish-article.py が新規公開（--dry-run を含む）のチェック前に呼ぶ。
     --revise の改修では呼ばない（公開済みの記事を頼まれずに変えないため）。付けた行は1行ずつ出力する。
 
 終了コード: 0=OK（不一致0件、またはページ内リンク0件） / 1=不一致あり、または実行不能
@@ -64,6 +72,11 @@ NODE_TIMEOUT = 60
 MIN_ITEM_LEN = 2
 MIN_PARTIAL_ITEM_LEN = 3
 RE_HEADING_H23 = re.compile(r"^(#{2,3}) +(.+?)\s*$")
+# 表の項目の「詳細」ではない見出し（まとめ・FAQ・出典など）。表の項目の照合・自動付与の対象にせず、
+# 表の1列目・ヘッダー行からこれらの見出しへのリンクは不合格にする（L123）。
+RE_NON_DETAIL_HEADING = re.compile(r"^(まとめ|よくある質問|FAQ|Q[.．:：\s\d]|出典|参考|おわりに|はじめに|結論)", re.I)
+# 商品名を列に並べた表（ヘッダー行の1列目が空）の列 k に対応する詳細見出し「k. 〜」
+RE_NUMBERED_HEADING = re.compile(r"^(\d+)[.．]\s*")
 RE_MD_LINK_TEXT = re.compile(r"\[([^\]\[]*)\]\([^)]*\)")
 RE_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
@@ -196,11 +209,7 @@ def find_heading_table_items(lines):
     項目を含む見出しを返す。
     表は「見出し行・区切り行・データ行」の形のものだけを見る。
     """
-    headings = []
-    for lineno, line in lines:
-        m = RE_HEADING_H23.match(line)
-        if m:
-            headings.append((lineno, heading_text(m.group(2))))
+    headings = detail_headings(lines)
     result = []
     i = 0
     n = len(lines)
@@ -230,10 +239,27 @@ def find_heading_table_items(lines):
     return result
 
 
+def detail_headings(lines):
+    """H2・H3 見出しのうち、表の項目の詳細にあたるもの（まとめ・FAQ・出典などを除く）を返す。
+
+    戻り値: [(行番号, 見出しテキスト), ...]（L123）
+    """
+    headings = []
+    for lineno, line in lines:
+        m = RE_HEADING_H23.match(line)
+        if m:
+            text = heading_text(m.group(2))
+            if not RE_NON_DETAIL_HEADING.match(text):
+                headings.append((lineno, text))
+    return headings
+
+
 def pick_unique_heading(item, headings, quick):
     """項目に対応する見出しを1つに決める。決まらなければ None（一致なし・2つ以上）。
 
     完全一致を優先し、無ければ（3字以上の項目に限り）項目を含む見出しを見る。
+    項目を含む見出しが2つ以上あるときは、項目で始まる見出し（「グラニュー糖：…」型）が1つだけなら
+    それを選ぶ（「1. 製菓用グラニュー糖 1kg」のような別の見出しに含まれるだけの見出しを除く）。
     早見表の行（quick=True）は1文字の項目でも完全一致を対象にする。
     """
     exact = [hl for hl, text in headings if item == text]
@@ -243,7 +269,64 @@ def pick_unique_heading(item, headings, quick):
         partial = [hl for hl, text in headings if item in text]
         if len(partial) == 1:
             return partial[0]
+        if len(partial) > 1:
+            prefixed = [hl for hl, text in headings if text.startswith(item)]
+            if len(prefixed) == 1:
+                return prefixed[0]
     return None
+
+
+def iter_tables(lines):
+    """「見出し行・区切り行・データ行」の形の表を [[(行番号, 行), ...], ...] で返す。"""
+    tables = []
+    i = 0
+    n = len(lines)
+    while i < n:
+        if not lines[i][1].lstrip().startswith("|"):
+            i += 1
+            continue
+        block = []
+        while i < n and lines[i][1].lstrip().startswith("|"):
+            block.append(lines[i])
+            i += 1
+        if len(block) >= 3 and RE_TABLE_SEP.match(block[1][1]):
+            tables.append(block)
+    return tables
+
+
+def split_cells(row):
+    return row.strip().strip("|").split("|")
+
+
+def find_header_products(lines):
+    """商品名を列に並べた表（ヘッダー行の1列目が空）のヘッダー行の、リンクが要る列を返す（L049）。
+
+    列 k のセルに対応する詳細見出しは、表より後にある「k. 〜」の見出しがちょうど1つのときに決める。
+    戻り値: [(ヘッダー行の行番号, 列の位置, セルの原文, リンクの有無, 見出しの行番号 or None, ヘッダー行にリンクが1つも無いか), ...]
+    リンクが要るのは、対応する見出しが決まる列、またはヘッダー行にリンクが1つも無い表の列。
+    """
+    numbered = []
+    for lineno, text in detail_headings(lines):
+        m = RE_NUMBERED_HEADING.match(text)
+        if m:
+            numbered.append((lineno, int(m.group(1))))
+    result = []
+    for block in iter_tables(lines):
+        cells = split_cells(block[0][1])
+        if len(cells) < 3 or cells[0].strip():
+            continue
+        filled = [(col, c) for col, c in enumerate(cells) if col >= 1 and c.strip()]
+        if len(filled) < 2:
+            continue
+        no_link_at_all = not any(RE_ANCHOR_LINK.search(c) for _, c in filled)
+        last_line = block[-1][0]
+        for col, cell in filled:
+            cands = [ln for ln, num in numbered if ln > last_line and num == col]
+            target = cands[0] if len(cands) == 1 else None
+            has_link = bool(RE_ANCHOR_LINK.search(cell))
+            if not has_link and (target is not None or no_link_at_all):
+                result.append((block[0][0], col, cell.strip(), has_link, target, no_link_at_all))
+    return result
 
 
 def find_anchor_fixes(lines):
@@ -252,14 +335,15 @@ def find_anchor_fixes(lines):
     対象: 「早見表」を直前の非空行に持つ表の行、または表の1列目の項目が H2・H3 見出しと一致
     （MIN_ITEM_LEN 字以上）か含まれる（MIN_PARTIAL_ITEM_LEN 字以上）行のうち、
     1列目に `](#` のリンクが無く、リンクやかぎ括弧を含まず、対応する見出しが1つに決まるもの。
-    戻り値: [(行番号, 1列目の原文（前後の空白を除く）, 項目, 見出しの行番号), ...]
+    対応づける見出しからまとめ・FAQ・出典などは除く（L123）。
+    あわせて、商品名を列に並べた表のヘッダー行（find_header_products）も、列に対応する見出しが決まるものを返す。
+    戻り値: [(行番号, 列の位置, セルの原文（前後の空白を除く）, 項目, 見出しの行番号), ...]（データ行は列の位置 0）
     """
-    headings = []
-    for lineno, line in lines:
-        m = RE_HEADING_H23.match(line)
-        if m:
-            headings.append((lineno, heading_text(m.group(2))))
+    headings = detail_headings(lines)
     fixes = []
+    for lineno, col, cell, _has_link, target, _none in find_header_products(lines):
+        if target is not None and "[" not in cell and "](" not in cell:
+            fixes.append((lineno, col, cell, plain_cell(cell), target))
     prev_text = ""
     i = 0
     n = len(lines)
@@ -288,7 +372,7 @@ def find_anchor_fixes(lines):
                 continue
             target = pick_unique_heading(item, headings, quick)
             if target is not None:
-                fixes.append((lineno, first, item, target))
+                fixes.append((lineno, 0, first, item, target))
     return fixes
 
 
@@ -319,16 +403,23 @@ def fix_anchors(slug):
     id_of_line = {ln: anchor_id for (ln, _), anchor_id in zip(headings, ids)}
     raw_lines = text.split("\n")
     done = 0
-    for lineno, first, item, target in fixes:
+    for lineno, col, first, item, target in fixes:
         anchor_id = id_of_line.get(target)
         if not anchor_id:
             continue
         raw = raw_lines[lineno - 1]
-        m = re.match(r"^(\s*\|\s*)(.*?)(\s*\|.*)$", raw, re.S)
-        if not m or m.group(2) != first:
+        m = re.match(r"^(\s*\|)(.*)$", raw, re.S)
+        if not m:
             continue
-        raw_lines[lineno - 1] = "%s[%s](#%s)%s" % (m.group(1), first, anchor_id, m.group(3))
-        out("アンカー自動付与: %d行目 / 1列目: %s → [%s](#%s)" % (lineno, item, first, anchor_id))
+        cells = m.group(2).split("|")
+        if col >= len(cells) or cells[col].strip() != first:
+            continue
+        lead = cells[col][: len(cells[col]) - len(cells[col].lstrip())]
+        trail = cells[col][len(cells[col].rstrip()):]
+        cells[col] = "%s[%s](#%s)%s" % (lead, first, anchor_id, trail)
+        raw_lines[lineno - 1] = m.group(1) + "|".join(cells)
+        out("アンカー自動付与: %d行目 / %s列目%s: %s → [%s](#%s)" % (
+            lineno, col + 1, "（ヘッダー行）" if col else "", item, first, anchor_id))
         done += 1
     if done:
         with open(path, "w", encoding="utf-8", newline="") as f:
@@ -488,7 +579,8 @@ def main():
 
     links = collect_anchor_links(lines)
     items = find_heading_table_items(lines)
-    if not links and not items:
+    header_missing = find_header_products(lines)
+    if not links and not items and not header_missing:
         out("ページ内リンク: OK（本文にページ内リンクはありません）")
         return 0
 
@@ -510,6 +602,43 @@ def main():
         for (lineno, text), anchor_id in zip(headings, ids):
             out("  %d行目 #%s  ← %s" % (lineno, anchor_id, text))
         return 1
+
+    # 表の1列目・ヘッダー行から、まとめ・FAQ・出典などの詳細ではない見出しへのリンク（L123）
+    id_text = {anchor_id: text for (_, text), anchor_id in zip(headings, ids)}
+    wrong_targets = []
+    for block in iter_tables(lines):
+        for r, (lineno, row) in enumerate(block):
+            cells = split_cells(row)
+            for col, cell in enumerate(cells):
+                if col > 0 and r > 0:
+                    break
+                for m in RE_ANCHOR_LINK.finditer(cell):
+                    text = id_text.get(unquote(m.group(2)))
+                    if text is not None and RE_NON_DETAIL_HEADING.match(text):
+                        wrong_targets.append((lineno, col + 1, m.group(1), text))
+    if wrong_targets:
+        prefix = "【警告】" if revise else ""
+        out(prefix + "表の項目のリンク先: %s（%d件がまとめ・FAQ・出典などの見出しを指しています）" % (
+            "警告（--revise のため通します）" if revise else "NG", len(wrong_targets)))
+        for lineno, col, text, heading in wrong_targets:
+            out("%s  %d行目 / %d列目: %s → %s" % (prefix, lineno, col, text, heading))
+        out(prefix + "表の項目の詳細ではない見出しへはリンクを付けず、その項目の詳細の見出しへ付けてください（L123）。")
+        if not revise:
+            return 1
+
+    if header_missing:
+        prefix = "【警告】" if revise else ""
+        out(prefix + "商品名の列のヘッダー行のアンカー: %s（%d列に、見出しへのリンクがありません）" % (
+            "警告（--revise のため通します）" if revise else "NG", len(header_missing)))
+        for lineno, col, cell, _l, target, none_linked in header_missing:
+            if target is not None and target in id_of_line:
+                out("%s  %d行目 / %d列目: %s → 付けるリンク: [%s](#%s)" % (prefix, lineno, col + 1, cell, cell, id_of_line[target]))
+            else:
+                out("%s  %d行目 / %d列目: %s → 対応する「%d. 〜」の見出しが決まりません（ヘッダー行にリンクが1つもありません）" % (
+                    prefix, lineno, col + 1, cell, col))
+        out(prefix + "商品名を列に並べた表は、ヘッダー行の各商品名に、その商品の詳細見出し（「N. 〜」）への [商品名](#見出しID) を付けてください（D-0040・L049）。")
+        if not revise:
+            return 1
 
     missing = []
     for lineno, item, matched, targets in items:
