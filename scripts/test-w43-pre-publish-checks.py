@@ -17,6 +17,10 @@ r"""W43監査の採用指示で足した公開前チェックの再発防止テ�
     check-anchor-consistency.py --fix の早見表アンカー自動付与（L049）
   I check-product-links.py の確認対象（OK以外かつ直近7日PV20以上・D-0331）
   J check-product-links.py の identify_item（itemCode推測の400で止まらない・呼び出し回数の上限・L128）
+  K 助言の出典チェック（S-0037 候補B・C・2026-11-29）: check-fact-source.py の話題の語（アルコール・飲酒・お酒・
+    運転・年齢）と述語「気をつけ」・ノンアルコールの説明の除外／check-pin-image-style.py のピン479以降の照合／
+    post-x-standalone.py の材料の節→同じ記事の照合／check-advance-pin-today.py の過去の日の保護／既知の例
+    （ピン411・XS-0025・XS-0008・XS-0036・russian-tea-jam-nomikata の69行目前後）
 
 本物の記事・ピン・台帳には触れない。A・C は一時ディレクトリにダミーを作り、B は判定関数へ
 ダミーの台帳と日付を渡す。一時ディレクトリは終了時に必ず消す。
@@ -957,6 +961,192 @@ def case_j(results):
                     and token("10000008-ddd") == "10000008", [token(x) for x in ("herbtea-00r3000", "10000544", "ab-cd", "10000008-ddd")]))
 
 
+K_BODY = """## よくある質問
+
+**Q. 運転の前に飲んでもよいですか？**
+お酒を使った飲み方は、運転の予定がある日は避けてください。
+
+**Q. 缶の保管で気をつけることはありますか？**
+開封後の缶は、直射日光を避けて保管してください。[メーカーの案内](https://www.example.go.jp/hokan)に従ってください。
+
+**Q. 抽出時間の目安は？**
+3分前後が目安です。
+"""
+K_UNDISPOSED = "お酒を使った飲み方は、運転の予定がある日は避けてください。"
+K_SOURCED = "開封後の缶は、直射日光を避けて保管してください。"
+K_UNRELATED = "お酒を飲んだあとは、必ず1時間は運転しないでください。"
+K_MATERIAL_UND = "運転の前に飲んでもよいですか？"
+K_MATERIAL_SRC = "缶の保管で気をつけることはありますか？"
+
+
+def _k_pin(overlay="答えの文言", title="ダミーのタイトル", desc="ダミーの説明文です。", x_line="x #紅茶",
+           threads="ダミーの問いかけですか？"):
+    return ("# ピンN: ダミー\n\n- 誘導先URL: https://example.invalid/\n\n"
+            "## 画像指示書\n- 型: Q&A形式\n- テキストオーバーレイ: 「%s」（1件）\n\n"
+            "## 投稿文\nタイトル: %s\n説明文: %s #紅茶 #ギフト\n- X用説明文: %s\n- Threads用問いかけ: %s\n"
+            % (overlay, title, desc, x_line, threads))
+
+
+def _git_show(path):
+    import subprocess
+    site = os.path.dirname(SCRIPT_DIR)
+    r = subprocess.run(["git", "-C", site, "show", path], capture_output=True)
+    return r.stdout.decode("utf-8").replace("\r\n", "\n") if r.returncode == 0 else None
+
+
+def case_k(results, root):
+    """S-0037 候補B・C と話題の語の追加（2026-11-29）: ピン・X単独投稿の助言を、記事の出典・処置に照合する。"""
+    import contextlib, io
+    import datetime
+    fs = _load("check-fact-source.py")
+    ps = _load("check-pin-image-style.py")
+    xs = _load("post-x-standalone.py")
+    ap = _load("check-advance-pin-today.py")
+    xfs = xs.fact()
+
+    def add(label, ok, detail=""):
+        results.append((label, bool(ok), str(detail)))
+
+    # --- 話題の語の追加（アルコール・飲酒・お酒・運転・年齢と述語「気をつけ」・ノンアルコールの説明は除く） ---
+    cand = fs.is_advice_candidate
+    add("話題の語: お酒＋運転＋気をつけて → 候補", cand("お酒を飲む日や運転の予定がある日は、量に気をつけてください。"))
+    add("話題の語: 年齢の目安を確かめてから与える → 候補", cand("小さなお子さまには、年齢の目安を確かめてから与えてください。"))
+    add("話題の語: 述語「気をつけ」だけで候補になる（保存＋気をつけ）",
+        cand("開封後の缶は、湿気に気をつけて保存します。"))
+    add("話題の語: アルコールを使わない説明は候補にしない（ノンアルコール）",
+        not cand("ノンアルコールのホットワイン風紅茶なので、作りやすいです。"))
+    add("話題の語: アルコールを使わない説明は候補にしない（使いません）",
+        not cand("この飲み方はアルコールを使わないので、作りやすいです。"))
+    add("話題の語: アルコールを含む・を使う助言は候補", cand("アルコールを含むため、飲むときは量に気をつけてください。"))
+    add("話題の語: 話題の語なしの淹れ方は候補にしない", not cand("3分蒸らして、カップに注ぎます。"))
+
+    # --- B: ピンの助言の出典チェック ---
+    posts_empty = os.path.join(root, "k-posts-empty")
+    os.makedirs(posts_empty, exist_ok=True)
+    art = _article(root, "k-dummy", K_BODY)
+    ps_fs = ps.fs
+    pin_problems = lambda content, **kw: ps.pin_advice_problems(content, "k-dummy", art, dispositions=kw.get("disp", {}))
+    got = pin_problems(_k_pin(x_line=K_UNDISPOSED))
+    add("B: 未処置のブロックに照合できる助言（X用説明文） → NG（未処置）",
+        len(got) == 1 and got[0][0] == "X用説明文" and "出典URLも処置の記録もありません" in got[0][2], got)
+    got = pin_problems(_k_pin(desc=K_UNRELATED))
+    add("B: 記事のどのブロックにも照合できない助言（説明文） → NG", len(got) == 1 and "照合できません" in got[0][2], got)
+    got = pin_problems(_k_pin(title=K_SOURCED))
+    add("B: 出典URLのあるブロックに照合できる助言（タイトル） → OK", got == [], got)
+    h = None
+    for info in fs.article_advice_infos(art, "k-dummy", {}):
+        if K_UNDISPOSED[:8] in info["text"]:
+            h = info["hash"]
+    disp = {("k-dummy", h): {"slug": "k-dummy", "hash": h, "disposition": "not_advice", "source_or_reason": "テスト"}}
+    got = pin_problems(_k_pin(x_line=K_UNDISPOSED), disp=disp)
+    add("B: 処置済み（not_advice）のブロックに照合できる助言 → OK", got == [], got)
+    got = pin_problems(_k_pin(overlay=K_UNDISPOSED))
+    add("B: 画像の文字の助言も対象", len(got) == 1 and got[0][0] == "画像の文字", got)
+    got = pin_problems(_k_pin(threads="お酒を飲んだあとは必ず運転しないでください。"))
+    add("B: Threads用問いかけの助言（疑問文でない）も対象", len(got) == 1 and got[0][0] == "Threads用問いかけ", got)
+    got = pin_problems(_k_pin(desc="3分蒸らして、カップに注ぎます。", x_line="蒸らしは3分です #紅茶"))
+    add("B: 話題の語が無いピンは記事を読まずOK", got == [], got)
+    got = pin_problems(_k_pin(desc="運転の前はどうする？"))
+    add("B: 疑問文は助言の文に数えない", got == [], got)
+    got = ps.pin_advice_problems(_k_pin(x_line=K_UNDISPOSED), "k-dummy", None)
+    add("B: 誘導先の記事が見つからず助言らしい文がある → NG", len(got) == 1 and "見つかりません" in got[0][2], got)
+    # 開始ピン番号の境界（478 は対象外・479 から対象）
+    keep = (ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR)
+    ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR = root, posts_empty
+    try:
+        for num, expect in ((478, 0), (479, 1)):
+            path = os.path.join(root, "k-pins", "2031-01-01-pin-%d-k-dummy-01.md" % num)
+            _write(path, _k_pin(x_line=K_UNDISPOSED))
+            with contextlib.redirect_stdout(io.StringIO()):
+                ng = ps.check_pin_advice("k-dummy", files=[path], published_first=False, dispositions={})
+            add("B: ピン%d の助言 → NG %d件（開始ピン番号 %d）" % (num, expect, ps.ADVICE_FROM_PIN), len(ng) == expect, ng)
+    finally:
+        ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR = keep
+
+    # --- C: X単独投稿の助言の出典チェック ---
+    xposts = os.path.join(root, "k-xposts")
+    _write(os.path.join(xposts, "k-dummy.md"), "---\ntitle: ダミー\nslug: k-dummy\ncategory: how-to\nstatus: published\n---\n\n%s\n" % K_BODY)
+    mat = lambda q: "k-dummy ＃よくある質問「%s」" % q
+    xp = lambda text, q: xs.advice_problems(text, mat(q), posts_dir=xposts)
+    keep_path = xfs.ADVICE_DISPOSITIONS_PATH
+    xfs.ADVICE_DISPOSITIONS_PATH = os.path.join(root, "k-no-disposition.tsv")   # 台帳なし＝処置なし
+    try:
+        got = xp(K_UNDISPOSED, K_MATERIAL_UND)
+        add("C: 材料の節の未処置ブロックに照合できる助言 → NG（未処置）", any("出典URLも処置の記録も無い" in p for p in got), got)
+        got = xp(K_UNRELATED, K_MATERIAL_UND)
+        add("C: どのブロックにも照合できない助言 → NG", any("照合できない" in p for p in got), got)
+        got = xp(K_SOURCED, K_MATERIAL_SRC)
+        add("C: 材料の節の出典URLのあるブロックに照合できる助言 → OK", got == [], got)
+        got = xp(K_SOURCED, K_MATERIAL_UND)
+        add("C: 材料の節に無く、同じ記事のほかの出典つきブロックに照合できる助言 → OK（XS-0036の型）", got == [], got)
+        got = xp(K_SOURCED, "もう無い質問です")
+        add("C: 材料の見出しが今の記事に無い → NG（見出しの指摘）", any("見出し" in p for p in got), got)
+        got = xp("3分蒸らして、カップに注ぎます。", K_MATERIAL_SRC)
+        add("C: 助言らしい文が無ければ何も見ない", got == [], got)
+        got = xs.advice_problems(K_UNDISPOSED, "no-such-slug ＃よくある質問「x」", posts_dir=xposts)
+        add("C: 材料の記事が読めない → NG", len(got) == 1 and "読めない" in got[0], got)
+        add("C: text_problems は材料を渡さなければ助言を見ない（従来の呼び方）",
+            not any("助言の出典" in p for p in xs.text_problems(K_UNDISPOSED)))
+        add("C: text_problems は材料を渡すと助言を見る",
+            any("助言の出典" in p for p in xs.text_problems(K_UNDISPOSED, mat(K_MATERIAL_UND), posts_dir=xposts)))
+    finally:
+        xfs.ADVICE_DISPOSITIONS_PATH = keep_path
+
+    # --- 既知の例（過去の版・実際のピン・投稿） ---
+    pin411 = [e for e in ps.piv.read_pin_entries(ps.PINS_DIR) if e["num"] == 411]
+    art_toji = _git_show("0d4181d:src/content/posts/toji-yuzu-koucha-oyatsu.md")
+    if pin411 and art_toji:
+        toji = _write_tmp(root, "k-toji", art_toji)
+        with open(os.path.join(ps.PINS_DIR, pin411[0]["file"]), encoding="utf-8") as f:
+            content = f.read()
+        got = ps.pin_advice_problems(content, "toji-yuzu-koucha-oyatsu", toji, dispositions={})
+        add("既知: ピン411 × toji-yuzu-koucha-oyatsu（0d4181d） → NG", len(got) >= 1, got)
+    else:
+        add("既知: ピン411 × toji-yuzu-koucha-oyatsu（0d4181d） → NG", False, "ピン411のmdまたは 0d4181d の記事が読めない")
+    by_id = {}
+    for path in xs.all_x_post_files():
+        for item in xs.parse_x_posts(path):
+            by_id[item["id"]] = item
+    art_chaba = _git_show("11c9a35:src/content/posts/chaba-hokan-natsu.md")
+    if "XS-0025" in by_id and art_chaba:
+        old_posts = os.path.join(root, "k-old-posts")
+        _write(os.path.join(old_posts, "chaba-hokan-natsu.md"), art_chaba)
+        item = by_id["XS-0025"]
+        got = xs.advice_problems(item["text"], item["material"], posts_dir=old_posts)
+        add("既知: XS-0025 × chaba-hokan-natsu（11c9a35） → NG", len(got) >= 1, got)
+    else:
+        add("既知: XS-0025 × chaba-hokan-natsu（11c9a35） → NG", False, "XS-0025 または 11c9a35 の記事が読めない")
+    for xid, expect_ng in (("XS-0008", True), ("XS-0036", False)):
+        if xid not in by_id:
+            add("既知: %s" % xid, False, "output/x-posts/ に無い")
+            continue
+        got = xs.advice_problems(by_id[xid]["text"], by_id[xid]["material"])
+        add("既知: %s（現行の記事）→ %s" % (xid, "NG" if expect_ng else "OK"), bool(got) == expect_ng, got)
+    art_ru = _git_show("2721eb9:src/content/posts/russian-tea-jam-nomikata.md")
+    if art_ru:
+        ru = _write_tmp(root, "k-russian", art_ru)
+        hit = [c for c in fs.advice_candidates(ru) if "ウォッカ" in c["text"] and "運転" in c["text"]]
+        add("既知: russian-tea-jam-nomikata（2721eb9）の69行目前後の助言 → --advice の候補", len(hit) == 1, hit)
+    else:
+        add("既知: russian-tea-jam-nomikata（2721eb9）の69行目前後の助言 → --advice の候補", False, "2721eb9 の記事が読めない")
+
+    # --- 過去の日の保護（check-advance-pin-today.py の judge は、対象日が今日のときだけ助言のチェックを入れる） ---
+    seen = []
+    keep_v, keep_i = ap.verify_pin, ap.pin_images
+    ap.verify_pin = lambda pin, posts, out, advice_check=True: seen.append(advice_check) or []
+    ap.pin_images = lambda num: ["dummy.jpg"]
+    try:
+        today = ap.today_jst()
+        for target, expect in ((today, True), (today - datetime.timedelta(days=3), False)):
+            seen.clear()
+            pin = {"num": 9999, "advance_date": target.isoformat(), "slug": "k-dummy", "file": "dummy.md"}
+            line = ap.judge(target, {}, {}, [pin], {9999})
+            add("過去の日の保護: 対象日が%sのとき助言のチェックは%s" % ("今日" if expect else "過去", "入る" if expect else "外れる"),
+                seen == [expect] and line.startswith(ap.MARK_DONE), (seen, line))
+    finally:
+        ap.verify_pin, ap.pin_images = keep_v, keep_i
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -973,6 +1163,7 @@ def main():
         case_h(results, root)
         case_i(results, root)
         case_j(results)
+        case_k(results, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     failed = 0

@@ -51,6 +51,11 @@ r"""X の「記事なし投稿」（記事リンクもピン画像も付けな�
   - URL が無い。ハッシュタグは2件以内
   - 体験表現（check-fact-source.py の RE_EXPERIENCE）・型Y（型1〜13・型8を除く）・A〜G（価格を含む）に当たらない
   - 健康の断定語（HEALTH_WORDS。「〜といわれる」の文中でも NG）に当たらない
+  - 助言の出典（S-0037 候補C・2026-11-29・未送信の全件が対象）: 本文に助言らしい文（話題の語がどこかにあり、
+    文に述語がある・check-fact-source.py の advice_like_sentences・疑問文は除く）があれば、材料の記事の助言
+    ブロックに2文字の重なり（しきい値0.5）で照合する。先に材料の節のブロック、無ければ同じ記事のほかのブロック。
+    材料の記事・見出しが今の記事に無い／どのブロックにも照合できない／照合したブロックが出典も処置も無い
+    （未処置）はNG。直し方は「本文から助言の文を外す」。--post-upcoming も NG の件は送らない
   - ID（XS-NNNN）が他の件・他のファイルと重複しない。予定日がファイルの週（月〜日）に入る
 
 終了コード: 0=正常（送らなかった件があっても理由つきで0）/ 1=検査NG・createPost の拒否・入力不備 / 2=使い方
@@ -148,8 +153,69 @@ def y_hits(text):
             + fs.keeping_safety_hits(text) + fs.experience_noun_hits(text) + fs.future_promise_hits(text))
 
 
-def text_problems(text):
-    """投稿本文1件の問題点のリスト（空なら OK）。"""
+def parse_material(value):
+    """「- 材料:」の値（<slug> ＃<見出し>）を (slug, 見出し) に分ける。見出しが無ければ空文字。"""
+    parts = re.split(r"\s+[＃#]", (value or "").strip(), maxsplit=1)
+    return parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
+
+
+def _plain_key(text):
+    """見出しの存在確認用に、空白と強調・見出しの記号を除いた文字列にする。"""
+    return re.sub(r"[\s*#]", "", text)
+
+
+ADVICE_FIX_HINT = "直し方: 本文から助言の文を外す（記事側の出典・処置は、記事の改修の流れでのみ行う）"
+
+
+def advice_problems(text, material, posts_dir=None):
+    """助言の出典チェック（S-0037 候補C・2026-11-29）。出典の無い助言が記事なし投稿に写って出ていく経路を止める。
+
+    助言らしい文（check-fact-source.py の advice_like_sentences・loose）が本文に無ければ何も見ない。
+    あれば、材料の記事（output/ ではなく公開中の記事）の助言ブロックに照合する。先に材料の節のブロック、
+    そこに無ければ同じ記事のほかのブロックを探す（材料の節の外に出典のある文を言い換えた型を誤って止めない）。
+    問題にするもの: 材料の記事が無い／材料の見出しが今の記事に無い／どのブロックにも照合できない／
+    照合したブロックが出典も処置も無い（未処置）。戻り値: 問題点のリスト（空なら OK）。
+    """
+    fs = fact()
+    sentences = fs.advice_like_sentences([("本文", text)])
+    if not sentences:
+        return []
+    slug, heading = parse_material(material)
+    path = os.path.join(posts_dir or POSTS_DIR, "%s.md" % slug) if slug else ""
+    if not slug or not os.path.isfile(path):
+        return ["助言の出典: 助言らしい文があるが、材料の記事（%s）を公開中の記事から読めない" % (slug or "（材料なし）")]
+
+    problems = []
+    keys = re.findall(r"「(.+)」", heading)
+    key = _plain_key(keys[-1] if keys else heading)
+    if key and key not in _plain_key(fs.io_read(path)):
+        problems.append("助言の出典: 材料の見出し「%s」が今の記事（%s）に無い（記事が改修されて節が変わった）" % (heading, slug))
+
+    infos = fs.article_advice_infos(path, slug)
+    prefer = None
+    for unit in article_units(path):
+        if unit["heading"] == heading:
+            prefer = {i["hash"] for i in infos if fs.advice_overlap(i["text"], unit["text"]) >= 0.9}
+            break
+    for _label, sentence in sentences:
+        verdict = fs.advice_match(sentence, infos, prefer)
+        if verdict["status"] == "unmatched":
+            problems.append("助言の出典: 「%s」が材料の記事のどのブロックにも照合できない（重なり最大 %.2f・しきい値 %.1f）"
+                            % (sentence, verdict["score"], fs.ADVICE_MATCH_THRESHOLD))
+        elif verdict["status"] == "undisposed":
+            info = verdict["info"]
+            problems.append("助言の出典: 「%s」が照合した記事のブロック（L%d「%s」）に出典URLも処置の記録も無い"
+                            % (sentence, info["line"], info["head"]))
+    if problems:
+        problems.append(ADVICE_FIX_HINT)
+    return problems
+
+
+def text_problems(text, material=None, posts_dir=None):
+    """投稿本文1件の問題点のリスト（空なら OK）。
+
+    material（「- 材料:」の値）を渡したときだけ、助言の出典チェック（advice_problems・S-0037 候補C）も行う。
+    """
     fs = fact()
     xl = xlen()
     problems = []
@@ -177,6 +243,8 @@ def text_problems(text):
     health = [w for w in HEALTH_WORDS if w in text]
     if health:
         problems.append("健康の断定語（%s）" % "・".join(health))
+    if material is not None:
+        problems.extend(advice_problems(text, material, posts_dir))
     return problems
 
 
@@ -276,7 +344,7 @@ def check_items(path, items, directory=None):
             seen_dates.add(item["date"])
         if not item["material"]:
             problems.append("「- 材料:」行がありません")
-        problems.extend(text_problems(item["text"]))
+        problems.extend(text_problems(item["text"], item["material"]))
         result[item["id"]] = problems
     return result, file_problems
 

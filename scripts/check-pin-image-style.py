@@ -39,6 +39,14 @@
      入っているかを検査する。目印は copy-pin-image.sh が配置時に入れる。目印が無い・
      画像が見つからない場合はNG（生の cp で置いた、または配置前の可能性）。
      目印のキー名と読み取りは hero-to-webp.py を唯一の定義元とする。
+  6. 助言の出典チェック（S-0037 候補B・2026-11-29・ピン479以降）: 出典の無い助言がピンに写って出ていく
+     経路を止める。対象の欄は 画像の文字（テキストオーバーレイの「」内）・タイトル・説明文（ハッシュタグ除く）・
+     X用説明文・Threads用問いかけ。助言らしい文＝ピン内のどこかに話題の語があり、その文に述語がある
+     （--advice と同じ形・疑問文は除く）。誘導先の記事の助言ブロックに2文字の重なり（しきい値0.5）で照合し、
+     照合できない、または照合したブロックが出典も処置も無い（未処置）ならNG。直し方は「ピンから助言の文を外す」。
+     判定・照合は check-fact-source.py の advice_like_sentences・advice_match が唯一の定義元（Cの
+     post-x-standalone.py と共有）。--advance-pin の検査は advice_check=False で外せる
+     （check-advance-pin-today.py が過去の日付を判定するときだけ使う）。
 
 先行ピンのモード（--advance-pin <ピン番号>・D-0256・D-0275）:
   先行ピン（ピンmdに「- 先行ピン作成日:」行があるもの）は既存記事へ足す1枚で、台帳に行を
@@ -55,6 +63,8 @@
     （読み取り専用。範囲内のピンのうち、4-2 の予告に当たる先頭文言の件数と文言を出す）
   python site/scripts/check-pin-image-style.py --survey-head-forecast <開始ピン> <終了ピン>
     （読み取り専用。範囲内のピンのうち、4-3 の予告型に当たる先頭の件数と文言を出す）
+  python site/scripts/check-pin-image-style.py --survey-advice <開始ピン> <終了ピン>
+    （読み取り専用。開始ピン番号（479）に関係なく範囲内のピンを全件見て、6 の助言の検査にかかるものを出す）
 """
 
 import glob
@@ -79,6 +89,13 @@ _spec_h2w = importlib.util.spec_from_file_location(
 )
 h2w = importlib.util.module_from_spec(_spec_h2w)
 _spec_h2w.loader.exec_module(h2w)
+
+# 助言の判定・記事のブロックとの照合は check-fact-source.py を唯一の定義元とする（S-0037 候補B）
+_spec_fs = importlib.util.spec_from_file_location(
+    "check_fact_source", os.path.join(SCRIPT_DIR, "check-fact-source.py")
+)
+fs = importlib.util.module_from_spec(_spec_fs)
+_spec_fs.loader.exec_module(fs)
 
 ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 PINS_DIR = os.path.join(ROOT, "output", "pins")
@@ -337,6 +354,130 @@ def check_brand_stamp(slug, files=None):
     return ng_messages
 
 
+# Pinの助言の出典チェック（S-0037 候補B・2026-11-29）。出典の無い助言が、ピン（画像の文字・タイトル・説明文・
+# X用説明文・Threads用問いかけ）に写されて出ていく経路を止める。既存ピンを止めないため、実装した時点で
+# まだ投稿していなかった最小のピン番号（479）以降だけを対象にする。判定・照合は check-fact-source.py の
+# advice_like_sentences（loose）・advice_match（文字の2文字ずつの重なり・しきい値0.5）を唯一の定義元とする。
+ADVICE_FROM_PIN = 479
+RE_PIN_X_LINE = re.compile(r"^- X用説明文:\s*(.*)$", re.M)
+RE_PIN_THREADS_LINE = re.compile(r"^- Threads用問いかけ:\s*(.*)$", re.M)
+ADVICE_FIX_HINT = ("直し方: ピンから助言の文を外す（記事側の出典・処置は、記事の改修の流れ"
+                   "（publish-article.py --prepare-revise → --revise）でのみ行う）")
+
+
+def find_article_path(slug, published_first=True):
+    """誘導先の記事のパスを返す。無ければ None。新規公開の前は下書き優先、公開済みの記事のピンは公開中を優先する。"""
+    order = (fs.POSTS_DIR, fs.DRAFTS_DIR) if published_first else (fs.DRAFTS_DIR, fs.POSTS_DIR)
+    for directory in order:
+        path = os.path.join(directory, "%s.md" % slug)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def pin_advice_fields(content):
+    """ピンmdから助言の検査の対象の欄を [(欄の名前, 本文)] で返す。
+
+    対象: 画像の文字（テキストオーバーレイの「」内すべて）・タイトル・説明文・X用説明文・Threads用問いかけ。
+    ハッシュタグは check-fact-source.py 側で除く。
+    """
+    fields = []
+    overlay = RE_OVERLAY_LINE.search(content)
+    if overlay:
+        fields.extend(("画像の文字", q.group(1).strip()) for q in RE_FIRST_QUOTED.finditer(overlay.group(1)))
+    section = RE_POST_SECTION.search(content)
+    if section:
+        title = RE_POST_TITLE.search(section.group(1))
+        if title:
+            fields.append(("タイトル", title.group(1).strip()))
+        body = RE_POST_BODY.search(section.group(1))
+        if body:
+            fields.append(("説明文", body.group(1).strip()))
+        x_line = RE_PIN_X_LINE.search(section.group(1))
+        if x_line:
+            fields.append(("X用説明文", x_line.group(1).strip()))
+        threads = RE_PIN_THREADS_LINE.search(section.group(1))
+        if threads:
+            fields.append(("Threads用問いかけ", threads.group(1).strip()))
+    return [(label, text) for label, text in fields if text]
+
+
+def pin_advice_problems(content, slug, article_path, dispositions=None):
+    """ピンmd1枚の助言の問題を [(欄の名前, 文, 理由)] で返す（無ければ空）。
+
+    助言らしい文（loose）が無ければ記事は読まない。あれば誘導先の記事のブロックに照合し、
+    照合できない・照合したブロックが未処置のどちらかなら問題にする。
+    """
+    sentences = fs.advice_like_sentences(pin_advice_fields(content))
+    if not sentences:
+        return []
+    if article_path is None:
+        return [(label, text, "誘導先の記事（%s）が output/articles/・site/src/content/posts/ に見つかりません" % slug)
+                for label, text in sentences]
+    infos = fs.article_advice_infos(article_path, slug, dispositions)
+    problems = []
+    for label, text in sentences:
+        verdict = fs.advice_match(text, infos)
+        if verdict["status"] == "unmatched":
+            problems.append((label, text, "記事のどのブロックにも照合できません（重なり最大 %.2f・しきい値 %.1f）"
+                             % (verdict["score"], fs.ADVICE_MATCH_THRESHOLD)))
+        elif verdict["status"] == "undisposed":
+            info = verdict["info"]
+            problems.append((label, text, "照合した記事のブロック（L%d「%s」）に出典URLも処置の記録もありません"
+                             % (info["line"], info["head"])))
+    return problems
+
+
+def check_pin_advice(slug, files=None, published_first=True, dispositions=None, start=None):
+    """ピン%d以降の助言の文が、出典のある（または処置済みの）記事のブロックに照合できるかを検査する。
+    戻り値: NGメッセージのリスト。files を渡すと、slug から探す代わりにそのファイルだけを検査する。"""
+    start = ADVICE_FROM_PIN if start is None else start
+    if files is None:
+        files = find_pin_files(slug)
+    article_path = None
+    article_resolved = False
+    ng_messages = []
+    checked = 0
+    for path in files:
+        name = os.path.basename(path)
+        m = RE_PIN_NUMBER.search(name)
+        if not m or int(m.group(1)) < start:
+            continue
+        checked += 1
+        with open(path, encoding="utf-8") as f:
+            content = f.read()
+        if not article_resolved:
+            article_path = find_article_path(slug, published_first)
+            article_resolved = True
+        for label, text, reason in pin_advice_problems(content, slug, article_path, dispositions):
+            print("  [NG] %s: %s「%s」: %s" % (name, label, text, reason))
+            ng_messages.append("%s: %s「%s」の助言が記事の出典・処置に照合できない" % (name, label, text))
+    if ng_messages:
+        print("       " + ADVICE_FIX_HINT)
+    else:
+        print("  OK: ピン%d以降の対象%d件に、出典・処置に照合できない助言の文なし" % (start, checked))
+    return ng_messages
+
+
+def survey_advice(first, last):
+    """範囲内のピンのうち、助言の検査にかかるものを出す（読み取り専用。開始ピン番号に関係なく範囲を全件見る）。"""
+    entries = [e for e in piv.read_pin_entries(PINS_DIR) if first <= e["num"] <= last]
+    ng_pins = []
+    sentence_count = 0
+    for entry in sorted(entries, key=lambda e: e["num"]):
+        with open(os.path.join(PINS_DIR, entry["file"]), encoding="utf-8") as f:
+            content = f.read()
+        sentence_count += len(fs.advice_like_sentences(pin_advice_fields(content)))
+        problems = pin_advice_problems(content, entry["slug"], find_article_path(entry["slug"]))
+        if problems:
+            ng_pins.append((entry["num"], entry["slug"], problems))
+    print("範囲 ピン%d〜%d: ピンmd %d件中 NG %d件（助言らしい文の合計 %d）"
+          % (first, last, len(entries), len(ng_pins), sentence_count))
+    for num, slug, problems in ng_pins:
+        for label, text, reason in problems:
+            print("  ピン%d（%s）%s「%s」: %s" % (num, slug, label, text, reason))
+
+
 def find_pin_files(slug):
     pattern = os.path.join(PINS_DIR, "*-%s-*.md" % slug)
     return sorted(glob.glob(pattern))
@@ -351,8 +492,12 @@ def is_advance_pin_file(path):
         return False
 
 
-def check_advance_pin(pin_num):
+def check_advance_pin(pin_num, advice_check=True):
     """先行ピン1枚（ピン番号 pin_num）の検査。戻り値: NGメッセージのリスト（空なら合格）。
+
+    advice_check=False のときだけ、助言の出典チェック（ADVICE_FROM_PIN 以降・S-0037 候補B）を外す。
+    過去の日付の判定（check-advance-pin-today.py の pin_shortfalls）が、当時は無かった検査で
+    過去の日を不足に変えないために使う。--verify・公開前チェック・差し替えピンの検査は既定のまま入る。
 
     先行ピンは既存記事へ足す1枚で、4枚セット用の台帳（data/image-variation.tsv）に行を持たない。
     そのため台帳の有無は見ず、型はピンmdの「- 型:」行で確かめる。数量表記・先頭文言の疑問形・
@@ -417,6 +562,10 @@ def check_advance_pin(pin_num):
     print("=== 4. Pin画像の「%s」合成チェック（GD-0036・D-0274・ピン%d以降） ==="
           % (h2w.BRAND_TEXT, HEAD_QUESTION_FROM_PIN))
     ng.extend(check_brand_stamp(entry["slug"], files=[path]))
+    if advice_check:
+        print()
+        print("=== 5. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
+        ng.extend(check_pin_advice(entry["slug"], files=[path], published_first=True))
     return ng
 
 
@@ -474,6 +623,11 @@ def main():
     if (len(sys.argv) == 4 and sys.argv[1] == "--survey-head-forecast"
             and sys.argv[2].isdigit() and sys.argv[3].isdigit()):
         survey_head_forecast(int(sys.argv[2]), int(sys.argv[3]))
+        return
+
+    if (len(sys.argv) == 4 and sys.argv[1] == "--survey-advice"
+            and sys.argv[2].isdigit() and sys.argv[3].isdigit()):
+        survey_advice(int(sys.argv[2]), int(sys.argv[3]))
         return
 
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
@@ -595,6 +749,10 @@ def main():
     print()
     print("=== 5.Pin画像の「琥珀時間」合成チェック（GD-0036・D-0274・ピン352以降） ===")
     ng.extend(check_brand_stamp(slug, files=pin_files))
+
+    print()
+    print("=== 6. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
+    ng.extend(check_pin_advice(slug, files=pin_files, published_first=False))
 
     print()
     if ng:

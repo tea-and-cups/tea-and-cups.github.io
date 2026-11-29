@@ -312,8 +312,13 @@ def find_candidates(target, calendar, posts, pins):
 # --- 先行ピン1件の検査（--verify） ----------------------------------------------
 
 
-def verify_pin(pin, posts, out):
-    """先行ピン1件を検査する。戻り値: NGの説明のリスト（空なら合格）。詳細は out へ出す。"""
+def verify_pin(pin, posts, out, advice_check=True):
+    """先行ピン1件を検査する。戻り値: NGの説明のリスト（空なら合格）。詳細は out へ出す。
+
+    advice_check は check-pin-image-style.py の助言の出典チェック（S-0037 候補B）を入れるか。
+    --verify は既定（入れる）。対象日が今日でない判定（pin_shortfalls）だけが外し、
+    当時は無かった検査で過去の日を不足に変えない。
+    """
     ng = []
     name = pin["file"]
     with open(os.path.join(PINS_DIR, name), encoding="utf-8") as f:
@@ -372,7 +377,7 @@ def verify_pin(pin, posts, out):
     out("=== 3. check-pin-image-style.py --advance-pin %d ===" % pin["num"])
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
-        style_ng = style_checker().check_advance_pin(pin["num"])
+        style_ng = style_checker().check_advance_pin(pin["num"], advice_check=advice_check)
     for line in buffer.getvalue().splitlines():
         out("  " + line)
     ng.extend(style_ng)
@@ -384,12 +389,15 @@ def verify_pin(pin, posts, out):
     return ng
 
 
-def pin_shortfalls(pin, posts, posted):
-    """対象日の先行ピン1件について、完了に足りないものを返す（空なら完了）。"""
+def pin_shortfalls(pin, posts, posted, advice_check=True):
+    """対象日の先行ピン1件について、完了に足りないものを返す（空なら完了）。
+
+    advice_check=False は過去の日付の判定用（助言の出典チェックを入れない・S-0037 候補B）。
+    """
     reasons = []
     if not pin_images(pin["num"]):
         reasons.append("画像が未配置")
-    if verify_pin(pin, posts, lambda _line="": None):
+    if verify_pin(pin, posts, lambda _line="": None, advice_check=advice_check):
         reasons.append("検査がNG（--verify で内容を確認する）")
     if pin["num"] not in posted:
         reasons.append("Pinterestへ未投稿（data/pin-posted.md に記載なし）")
@@ -405,7 +413,8 @@ def judge(target, calendar, posts, pins, posted):
     todays = [p for p in pins if p["advance_date"] == target_text]
     if todays:
         for pin in todays:
-            reasons = pin_shortfalls(pin, posts, posted)
+            # 助言の出典チェックは、判定する日が今日のときだけ入れる（過去の日の判定を変えない）
+            reasons = pin_shortfalls(pin, posts, posted, advice_check=(target == today_jst()))
             if reasons:
                 return "%s pin=%d %s（手順 %s）" % (MARK_INCOMPLETE, pin["num"], "・".join(reasons), RULE_SECTION)
         return "%s pin=%s" % (MARK_DONE, ",".join(str(p["num"]) for p in todays))

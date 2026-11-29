@@ -113,6 +113,12 @@
   記録があるときだけ記録できる（check-source-fetched.py と同じ照合）。判定のときも、source のURLが本文から
   消えていれば処置の無い候補に戻す。本文が変わってハッシュが合わなくなった行は無視する（消さない）。
   削除した候補はブロックごと無くなるため記録は要らない。型1〜13の判定・終了コードは変えない。
+  2026-11-29（S-0037）: 話題の語に アルコール・飲酒・お酒・運転・年齢、述語に 気をつけ を足した。ノンアルコールの
+  説明（ノンアル・アルコールを使わない／含まない・お酒を飲まない 等。RE_ADVICE_NONALCOHOL）は、その語句を除いて
+  話題の語を判定する（運転・年齢など別の話題の語は除かない）。あわせて、ピン（check-pin-image-style.py）・
+  X単独投稿（post-x-standalone.py）が共有する照合を置いた: advice_like_sentences（loose＝話題の語は単位のどこかに
+  あればよく、述語は文ごと・疑問文は除く）・article_advice_infos・advice_match（文の2文字組が記事のブロックに
+  含まれる割合 ADVICE_MATCH_THRESHOLD=0.5 以上で照合）。
 
 終了コード: 通常モード OK=0 / 違反あり=1、較正モードは常に0。--advice は OK=0 / 処置の無い候補あり=1、
   --advice-record は 記録=0 / 記録できない=1
@@ -859,12 +865,26 @@ ADVICE_TOPIC = re.compile(
     r"|作り置き|安全|危険|注意"
     # 口に入れることの安全（2026-11-22・公開済み141本で当たり外れを確認した語だけ。カフェイン・食品は外れが
     # 多く（カフェイン20/109・食品0/7）外した。妊娠中は「妊娠」に含まれる）
-    r"|飲食|アレルギ|口に入|持病|服薬")
-# 助言の述語（勧め・禁止・可否・判断・条件）
+    r"|飲食|アレルギ|口に入|持病|服薬"
+    # 飲酒・年齢の安全（2026-11-29・S-0037。公開済み148本の新しい候補を全件で当たり外れを確かめた。
+    # ノンアルコールの説明で当たるものは RE_ADVICE_NONALCOHOL で外す）
+    r"|アルコール|飲酒|お酒|運転|年齢")
+# 助言の述語（勧め・禁止・可否・判断・条件）。「気をつけ」は2026-11-29に足した（「運転の予定などに十分気をつけてください」）
 ADVICE_PREDICATE = re.compile(
     r"ください|ましょう|しょう|ません|ない[でよ]?|ず[、。に]|ずに|避け|控え|おすすめ|お勧め|推奨|安心|大丈夫|無難|目安|おそれ|恐れ"
     r"|注意|必要|できます|使えます|使える|向いて|適して|ように|ほうが|方が|守|防|以内|前に|てから|べき|基本|確認|確かめ"
-    r"|しやす|にく[いく]|やすい|強い|弱い|NG|OK|可能|不可|します|ます$")
+    r"|しやす|にく[いく]|やすい|強い|弱い|NG|OK|可能|不可|します|ます$|気をつけ")
+# ノンアルコールの説明（ノンアル・アルコールなし・アルコール不使用・お酒を使わない／飲まない 等）。話題の語の判定の前に
+# この語句を除く（アルコール・お酒の語だけで当たる候補を外すため。運転・年齢など別の話題の語は除かない）
+RE_ADVICE_NONALCOHOL = re.compile(
+    r"ノンアルコール|ノンアル"
+    r"|(?:アルコール|お酒|酒)(?:を含む[^。、]{0,12})?(?:は|を|も)?(?:本当に|一切|全く)?"
+    r"(?:使わ|使用しな|使用なし|含ま|含ん(?:で|だ)(?:い)?な|含まれ|飲まな|入れな|入って(?:い)?な|なし|無し|不使用|フリー|ゼロ|抜き)")
+
+
+def has_advice_topic(plain):
+    """話題の語（ADVICE_TOPIC）があるか。ノンアルコールの説明の語句は除いて判定する。"""
+    return bool(ADVICE_TOPIC.search(RE_ADVICE_NONALCOHOL.sub(" ", plain)))
 RE_TABLE_ROW = re.compile(r"^\s*\|")
 RE_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
@@ -904,7 +924,7 @@ def is_advice_candidate(text):
     """ブロック本文が助言らしい（話題の語＋助言の述語）か。"""
     lines = [RE_MD_LINK_FULL.sub(" ", line) for line in RE_URL.sub(" ", text).split("\n")]
     plain = "\n".join(lines)
-    if not ADVICE_TOPIC.search(plain):
+    if not has_advice_topic(plain):
         return False
     for line in lines:
         for sentence in RE_SENTENCE_PARTS.findall(line):
@@ -983,6 +1003,106 @@ def undisposed_advice(path, slug, dispositions=None):
             cand = dict(cand, note="記録した出典URLが本文にありません")
         out.append(cand)
     return out
+
+
+# --- ピン・X単独投稿の助言の照合（S-0037 候補B・C） ----------------------------------------
+# check-pin-image-style.py（ピンの画像の文字・タイトル・説明文・X用説明文・Threads用問いかけ）と
+# post-x-standalone.py（X単独投稿の本文）が共用する。出典の無い助言が、記事の外（ピン・X）へ写されたり
+# 書き足されたりして出ていく経路を止める。判定は2段:
+#   1. 助言らしい文（advice_like_sentences）: 話題の語（ADVICE_TOPIC・ノンアルコールの説明を除く）が
+#      ピンまたは投稿のどこかにあり、疑問文でない文に助言の述語（ADVICE_PREDICATE）があれば対象（loose）。
+#   2. 照合（advice_match）: その文を記事のブロックと「文字の2文字ずつの重なり」で突き合わせる。
+#      文の2文字組のうちブロックにも現れる割合が ADVICE_MATCH_THRESHOLD 以上なら照合できたとみなす。
+#      照合したブロックが助言の候補（is_advice_candidate）で、出典URLも処置の記録も無ければ未処置。
+ADVICE_MATCH_THRESHOLD = 0.5
+RE_ADVICE_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^)\n]*\)")
+RE_ADVICE_NOISE = re.compile(r"[\s　、。，．,.！？!?「」『』（）()\[\]｛｝{}・:：;；\-—―〜～~…*#>|｜/／\"'“”‘’]")
+RE_ADVICE_HASHTAG = re.compile(r"\s*[#＃][^\s#＃]+")
+
+
+def advice_bigrams(text):
+    """文字の2文字ずつの集合。URL・リンクの記法・記号・空白は除く（リンクの表示文字は残す）。"""
+    plain = RE_ADVICE_LINK.sub(r"\1", RE_URL.sub(" ", text))
+    plain = RE_ADVICE_NOISE.sub("", plain)
+    return {plain[i:i + 2] for i in range(len(plain) - 1)}
+
+
+def advice_overlap(sentence, block_text):
+    """文の2文字組のうち、ブロックにも現れる割合（0〜1）。文が短すぎて2文字組が無ければ0。"""
+    a = advice_bigrams(sentence)
+    if not a:
+        return 0.0
+    return len(a & advice_bigrams(block_text)) / len(a)
+
+
+def advice_like_sentences(fields):
+    """[(欄の名前, 本文)] から、助言らしい文を [(欄の名前, 文)] で返す（loose）。
+
+    ハッシュタグ・リンク・URLは除く。話題の語がどの欄にも無ければ空。疑問文は対象にしない。
+    """
+    cleaned = []
+    for label, text in fields:
+        plain = RE_ADVICE_HASHTAG.sub("", RE_MD_LINK_FULL.sub(" ", RE_URL.sub(" ", text or "")))
+        cleaned.append((label, plain))
+    if not has_advice_topic("\n".join(p for _, p in cleaned)):
+        return []
+    out = []
+    for label, plain in cleaned:
+        for line in plain.split("\n"):
+            for sentence in RE_SENTENCE_PARTS.findall(line):
+                sentence = sentence.strip()
+                if sentence and sentence[-1] not in "？?" and ADVICE_PREDICATE.search(sentence):
+                    out.append((label, sentence))
+    return out
+
+
+def article_advice_infos(path, slug, dispositions=None):
+    """記事の全ブロック（同じ本文は1件）を [{line, hash, head, text, candidate, cleared}] で返す。
+
+    candidate: 助言の候補（is_advice_candidate）。cleared: 照合の結果としてそのまま通してよい
+    （助言の候補でない、または出典URLか処置の記録がある＝undisposed_advice に出てこない）。
+    """
+    undisposed = {c["hash"] for c in undisposed_advice(path, slug, dispositions)}
+    front, body = split_frontmatter(io_read(path))
+    body_start_line = len(front.splitlines()) + 3 if front else 1
+    out, seen = [], set()
+    for unit in build_units(body, body_start_line):
+        for block in advice_blocks(unit):
+            text = advice_block_text(block)
+            if not text:
+                continue
+            h = advice_hash(text)
+            if h in seen:
+                continue
+            seen.add(h)
+            line = next((n for n, l in block if l.strip() and not l.lstrip().startswith("#")), block[0][0])
+            out.append({"line": line, "hash": h, "head": excerpt(text), "text": text,
+                        "candidate": is_advice_candidate(text), "cleared": h not in undisposed})
+    return out
+
+
+def advice_match(sentence, infos, prefer=None):
+    """文を記事のブロックに照合する。戻り値: {"status", "info", "score"}。
+
+    status: "ok"（照合でき、そのブロックは通してよい）／"undisposed"（照合できたが未処置）／"unmatched"（照合できない）。
+    prefer（ブロックのハッシュの集合）があれば、その中を先に探し、無ければ記事の全ブロックから探す。
+    """
+    def best(pool):
+        top, top_score = None, 0.0
+        for info in pool:
+            score = advice_overlap(sentence, info["text"])
+            if score > top_score:
+                top, top_score = info, score
+        return (top, top_score) if top is not None and top_score >= ADVICE_MATCH_THRESHOLD else (None, top_score)
+
+    info, score = (None, 0.0)
+    if prefer:
+        info, score = best([i for i in infos if i["hash"] in prefer])
+    if info is None:
+        info, score = best(infos)
+    if info is None:
+        return {"status": "unmatched", "info": None, "score": score}
+    return {"status": "ok" if info["cleared"] else "undisposed", "info": info, "score": score}
 
 
 def run_advice_gate(slug):
