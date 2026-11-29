@@ -1,9 +1,9 @@
 ---
-title: 紅茶の基本の淹れ方｜茶葉1杯・熱湯150ml・蒸らし3分の目安
+title: 紅茶の淹れ方｜初めてでも失敗しにくい3つの基本とリーフ・ティーバッグの手順
 slug: koucha-kihon-no-irekata
 date: 2026-09-08
-updated: 2026-11-11
-description: 茶葉はティースプーン1杯（約2〜3g）、お湯は沸かしたての熱湯を1杯150〜160ml、蒸らしは茶葉の大きさで2分半〜4分が基本の目安です。リーフティーとティーバッグの手順、ゴールデンルール、そろえると失敗しにくい道具まで、はじめての方向けにまとめました。
+updated: 2026-11-29
+description: 紅茶を初めて淹れるときの茶葉・お湯・蒸らし時間の基本を整理。リーフティーとティーバッグの手順、茶葉の大きさに合わせた蒸らし時間、そろえる道具を紹介します。
 tags: [紅茶, 淹れ方, 入門]
 hero: /images/koucha-kihon-no-irekata/hero.webp
 status: published
@@ -97,7 +97,7 @@ category: how-to
 
 ★4.84（70件） [HARIO 茶茶急須 丸 700ml はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e477.9a2e0b26.5824e478.843c8461/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fksrainbow%2Fchjm70t%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-レビュー評価・件数とも高く、電子レンジや食洗機に対応する扱いやすさも評価されている高評価のイチ押しです。約700mlは2〜3杯分にちょうどよく、はじめの一つに向きます。
+レビュー評価・件数とも高い高評価のイチ押しです。約700mlは2〜3杯分にちょうどよく、はじめの一つに向きます。
 
 ### 蒸らし時間をはかる砂時計 — 感覚で止めてしまいがちなときに
 
@@ -105,19 +105,19 @@ category: how-to
 
 [![レデッカー ティータイマー 砂時計 3分計](/images/koucha-kihon-no-irekata/products/3.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e479.9a2d1f4e.5824e47a.13a6f97a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fchloros%2F190809038%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.5（8件） [レデッカー ティータイマー 3分計はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e479.9a2d1f4e.5824e47a.13a6f97a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fchloros%2F190809038%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.56（9件） [レデッカー ティータイマー 3分計はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e479.9a2d1f4e.5824e47a.13a6f97a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fchloros%2F190809038%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ドイツのブラシメーカーとして知られるレデッカーの木製ティータイマーです。評価は高めですが、レビュー件数は多くありません。3分を基準に、茶葉の大きさで前後を調整してください。
 
 ### 基本の練習に向く定番のリーフティー — まず1缶をきちんと淹れてみたい方に
 
-淹れ方を身につけるなら、クセの少ないノンフレーバーの茶葉が向きます。イングリッシュブレックファーストのようなブレンドは、色・コク・渋みのバランスがとりやすく、ストレートでもミルクティーでも試せます。缶入りは開封後の保存もしやすい形です。
+淹れ方を身につけるなら、クセの少ないノンフレーバーの茶葉が向きます。イングリッシュブレックファーストのようなブレンドは、色・コク・渋みのバランスがとりやすく、ストレートでもミルクティーでも試せます。
 
 [![AHMAD TEA イングリッシュブレックファースト リーフティー 200g 缶](/images/koucha-kihon-no-irekata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ★5.00（6件） [AHMAD TEA イングリッシュブレックファースト 200g はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-評価は高いものの、まだレビュー件数は少なめです。ただ200gと大容量なので、分量や蒸らし時間を少しずつ変えて何度も淹れ比べる練習台にちょうどよく、クセの少ないブレンドなので味の変化も分かりやすく出ます。ミルクと合わせたい場合は[ミルクティーに合う茶葉の選び方](/posts/milktea-chaba-milk-hikaku/)も参考になります。
+評価は高いものの、まだレビュー件数は少なめです。ただ200gと大容量なので、分量や蒸らし時間を少しずつ変えて何度も淹れ比べる練習台にちょうどよく、クセの少ないといわれるブレンドなので、味の変化を比べやすいはずです。ミルクと合わせたい場合は[ミルクティーに合う茶葉の選び方](/posts/milktea-chaba-milk-hikaku/)も参考になります。
 
 産地による味の違いを知りたくなったら、[世界三大紅茶（ダージリン・ウバ・キームン）とは](/posts/sekai-sandai-koucha-towa/)で特徴を比べてみてください。
 
@@ -130,11 +130,11 @@ category: how-to
 渋みの主な原因は、湯温より「蒸らしすぎ」と「茶葉の量が多い」ことが多いです。まず時間を守り、それでも強ければ茶葉を1杯ぶん減らします。それでも気になる茶葉は、湯温を少し下げる調整に進みます。
 
 **Q. 水道水の味が気になります。**
-汲みたての水を蓋を開けたまま沸かすとカルキ臭が抜けやすくなります。地域の水が硬めで合わないと感じる場合は、浄水ポットや硬度の低い軟水を試す手もあります（[紅茶と水の関係](/posts/koucha-mizu-nansui-kousui/)）。
+汲みたての水を蓋を開けたまま沸かすとカルキ臭が抜けやすくなるといわれます。地域の水が硬めで合わないと感じる場合は、浄水ポットや硬度の低い軟水を試す手もあります（[紅茶と水の関係](/posts/koucha-mizu-nansui-kousui/)）。
 
 **Q. ポットで淹れて余ったらどうすればいいですか？**
-茶葉を入れたままにすると渋くなるので、蒸らし終わったら茶こしで別のポットやサーバーに移します。時間が経ったものは無理せず、アイスティーにするか淹れ直すのがおすすめです。
+茶葉を入れたままにすると渋くなるので、蒸らし終わったら茶こしで別のポットやサーバーに移します。飲みたいときは、あらためて淹れ直すのがおすすめです。
 
 ## まとめ：3つの目安を覚えれば十分
 
-紅茶の基本の淹れ方は、**茶葉はティースプーン1杯（約2〜3g）で1人分、お湯は沸かしたての熱湯を150〜160ml、蒸らしは大きい茶葉で3〜4分・細かい茶葉で2分半〜3分**——この3つの目安を覚えれば、まず失敗しません。あとは器を温める、時間を計る、といった小さなひと手間の積み重ねです。慣れてきたら、茶葉のグレードや産地、水の硬度へと少しずつ広げていくと、自分好みの一杯に近づきます。
+紅茶の基本の淹れ方は、**茶葉はティースプーン1杯（約2〜3g）で1人分、お湯は沸かしたての熱湯を150〜160ml、蒸らしは大きい茶葉で3〜4分・細かい茶葉で2分半〜3分**——この3つの目安を覚えれば、失敗しにくくなります。あとは器を温める、時間を計る、といった小さなひと手間の積み重ねです。慣れてきたら、茶葉のグレードや産地、水の硬度へと少しずつ広げていくと、自分好みの一杯に近づきます。
