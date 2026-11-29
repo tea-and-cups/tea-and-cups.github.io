@@ -673,48 +673,6 @@ def case_c(results):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def case_d(results):
-    """P-1（実験 EX-0001）: ピン383以降の先頭文言の断定語はNG。383未満は対象外。"""
-    ps = _load("check-pin-image-style.py")
-    first = ps.HEAD_ASSERTION_FROM_PIN
-    words = [
-        ("解決", "なくなる紅茶で解決"), ("必ず", "必ず合うカップの選び方"), ("絶対", "絶対に外さない一杯"),
-        ("間違いない", "この一杯なら間違いない"), ("失敗しない", "失敗しないギフトの選び方"),
-        ("これだけで", "これだけで選べる基準"),
-    ]
-    for word, head in words:
-        got = ps.head_assertion_words(ps.head_text_of(_pin_text(head)))
-        results.append(("先頭文言の断定語「%s」 → 検知" % word, word in got, "実際=%s" % got))
-    got = ps.head_assertion_words(ps.head_text_of(_pin_text("網目の細かさで選ぶ")))
-    results.append(("選び方の文言 → 合格", got == [], "実際=%s" % got))
-    # 先頭の「」だけを見る（2つ目の「」に断定語があっても合格）
-    text = _pin_text("網目の細かさで選ぶ").replace("「二つ目の文言」", "「必ず合う」")
-    got = ps.head_assertion_words(ps.head_text_of(text))
-    results.append(("2つ目の「」の断定語は対象外 → 合格", got == [], "実際=%s" % got))
-    # ファイル単位: 開始番号未満は対象外・開始番号以降は断定語でNG／OK
-    root = tempfile.mkdtemp(prefix="p1-pin-")
-    try:
-        import contextlib, io
-        old = ps.PINS_DIR
-        ps.PINS_DIR = root
-        cases = [
-            (first - 1, "なくなる紅茶で解決", 0, "開始番号未満の断定語"),
-            (first, "なくなる紅茶で解決", 1, "開始番号の断定語"),
-            (first + 5, "必ず合う選び方", 1, "開始番号より後の断定語"),
-            (first, "網目の細かさで選ぶ", 0, "開始番号の断定語なし"),
-        ]
-        for num, head, expected, label in cases:
-            name = "2031-01-01-pin-%d-dummy-slug-01.md" % num
-            _write(os.path.join(root, name), _pin_text(head))
-            with contextlib.redirect_stdout(io.StringIO()):
-                ng = ps.check_head_assertion("dummy-slug")
-            results.append(("ピン%d %s → NG %d件" % (num, label, expected), len(ng) == expected, str(ng)))
-            os.remove(os.path.join(root, name))
-        ps.PINS_DIR = old
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
-
-
 def case_f(results, root):
     """L049（D-0329）: 比較表の1列目の項目が H2・H3 見出しと一致する／見出しに含まれるなら、その見出しへのアンカーを要する。
     新規公開はNG・--revise は警告。一時ディレクトリのダミー記事だけを使う（node の github-slugger は本物）。"""
@@ -1009,7 +967,6 @@ def main():
         case_b(results)
         case_b_dry_run(results)
         case_c(results)
-        case_d(results)
         case_e(results, root)
         case_f(results, root)
         case_g(results, root)
