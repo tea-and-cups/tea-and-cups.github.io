@@ -3,8 +3,10 @@ r"""動画の X・Threads 投稿（post-video-to-buffer.py）と、それに合�
 
 本物の data/video-buffer-posted.tsv・video-tmp・Buffer API には触れない。一時ディレクトリに作ったダミーの
 動画md・台帳へ読み込み先を差し替え、git・公開URLの確認・Buffer の呼び出しはダミーの関数を渡す。
-動画md は本物の output/videos/iifuufu-no-hi-pair-cup-erabikata/video-1.md の写しに審査行を足したもの
-（mp4 は本物を読むだけ）。一時ディレクトリは終了時に必ず消す。
+動画md は video-1.md（2026-10-27 時点）の固定の写し（test-video-pins-gate.py の BASE_MD_TEXT）に審査行を足したもの、
+mp4 は一時ディレクトリのダミー。本物の output/videos/・output/pins/ は読まない（check_hold の読む場所と画像ピンの置き場は
+実行中ずっと空の一時フォルダへ向ける。動画3相当のケースは実在しない番号 NO_SUCH_N=9）。--real だけは本物を読む。
+一時ディレクトリは終了時に必ず消す。
 
 確かめること:
   1. 投稿文の検査（2行の有無・審査行・UTM の4項目・X の文字数）
@@ -44,7 +46,6 @@ from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-REAL_MD = os.path.join(ROOT, "output", "videos", "iifuufu-no-hi-pair-cup-erabikata", "video-1.md")
 
 
 def _load(file_name):
@@ -57,6 +58,10 @@ def _load(file_name):
 
 vb = _load("post-video-to-buffer.py")
 ex = _load("experiments.py")
+# 動画1の md の固定の写し（test-video-pins-gate.py と共有。本物の output/videos/ は読まない）と、実在しない動画番号
+_gate = _load("test-video-pins-gate.py")
+BASE_MD_TEXT = _gate.BASE_MD_TEXT
+NO_SUCH_N = _gate.NO_SUCH_N
 ppb = vb.ppb()
 
 FAILURES = []
@@ -94,8 +99,18 @@ class FakeBuffer:
 
 
 def setup(tmp, review=True, x_line=None):
-    lines = [l for l in Path(REAL_MD).read_text(encoding="utf-8").splitlines()
-             if not l.startswith("- X・Threads審査:")]   # 審査行は review で付け直す
+    # 動画1の固定の写し（BASE_MD_TEXT）。mp4 はダミーを tmp に置き、動画ファイルの行と審査行の sha256 をそれに合わせる（本物は読まない）
+    mp4 = os.path.join(tmp, "video-1.mp4")
+    Path(mp4).write_bytes(b"dummy mp4 v1")
+    lines = []
+    for l in BASE_MD_TEXT.splitlines():
+        if l.startswith("- X・Threads審査:"):   # 審査行は review で付け直す
+            continue
+        if l.startswith("- 動画ファイル:"):
+            l = "- 動画ファイル: " + mp4.replace(os.sep, "/")
+        elif l.startswith("- 審査:"):
+            l = "- 審査: 公開可 2026-10-27 sha256:" + vb.pvp().file_sha256(mp4)
+        lines.append(l)
     if x_line is not None:
         lines = [x_line if l.startswith("- X用説明文:") else l for l in lines]
     text = "\n".join(lines) + "\n"
@@ -254,7 +269,7 @@ def setup_v2(tmp, name, qa=True, gate=None, passed=True, qa_sha=None, pin_sha=No
             "mp4": "video-%d.mp4" % n, "mp4_sha256": qa_sha or actual, "passed": passed,
             "gate": gate or {"ai_credit_visible": True, "ai_credit_text": True, "r7_chars": True}}), encoding="utf-8")
     lines = []
-    for l in Path(REAL_MD).read_text(encoding="utf-8").splitlines():
+    for l in BASE_MD_TEXT.splitlines():
         if l.startswith("- 審査:") or l.startswith("- X・Threads審査:"):
             continue
         if l.startswith("- 動画ファイル:"):
@@ -277,7 +292,7 @@ def setup_v2(tmp, name, qa=True, gate=None, passed=True, qa_sha=None, pin_sha=No
 def test_text_overlap(tmp):
     """投稿文の重なり（D-0306）: Buffer 側の投稿も check_review の中で止まる。動画3以降だけ。画像ピンは一時フォルダのダミー。"""
     slug = "iifuufu-no-hi-pair-cup-erabikata"
-    shared = next(l.split(":", 1)[1].strip() for l in Path(REAL_MD).read_text(encoding="utf-8").splitlines()
+    shared = next(l.split(":", 1)[1].strip() for l in BASE_MD_TEXT.splitlines()
                   if l.startswith("- X用説明文:"))
     pins = os.path.join(tmp, "overlap-pins")
     os.makedirs(pins)
@@ -289,7 +304,7 @@ def test_text_overlap(tmp):
             for f in os.listdir(pins):
                 os.remove(os.path.join(pins, f))
             Path(pins, "2026-10-01-pin-100-%s-01.md" % slug).write_text("# ピン100\n\nタイトル: 別のタイトル\n" + body + "\n", encoding="utf-8")
-            md, pinned, _sha = setup_v2(tmp, "ov%d" % len(label), n=3)
+            md, pinned, _sha = setup_v2(tmp, "ov%d" % len(label), n=NO_SUCH_N)
             fake, stage_calls = FakeBuffer(), []
             rc, lines = run_post(md, pinned, os.path.join(tmp, "ov%d.tsv" % len(label)), fake, stage_calls=stage_calls)
             if label.startswith("同じ"):
@@ -538,6 +553,10 @@ def main():
         tmp = tempfile.mkdtemp(prefix="test-video-to-buffer-")
         saved = ppb.LEDGER_PATH
         ppb.LEDGER_PATH = os.path.join(tmp, "buffer-posted.md")   # 画像ピンの台帳（当日の件数）は空の一時ファイル
+        # 本物の output/videos/・output/pins/ を引かない（check_hold の build.json・画像ピンの重なり）。空の一時フォルダへ向ける
+        saved_dirs = vb.pvp().VIDEOS_DIR, vb.pvp().PINS_DIR
+        vb.pvp().VIDEOS_DIR = os.path.join(tmp, "no-real-videos")
+        vb.pvp().PINS_DIR = os.path.join(tmp, "no-real-pins")
         try:
             test_texts(tmp)
             test_post_and_rerun(tmp)
@@ -551,6 +570,7 @@ def main():
             test_hold(tmp)
         finally:
             ppb.LEDGER_PATH = saved
+            vb.pvp().VIDEOS_DIR, vb.pvp().PINS_DIR = saved_dirs
             shutil.rmtree(tmp, ignore_errors=True)
     print("TEST_%s %d件NG" % ("NG" if FAILURES else "OK", len(FAILURES)))
     return 1 if FAILURES else 0
