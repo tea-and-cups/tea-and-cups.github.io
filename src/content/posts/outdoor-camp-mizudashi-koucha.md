@@ -1,9 +1,9 @@
 ---
-title: アウトドア・キャンプで楽しむ水出し紅茶｜持ち運びボトルと茶葉の選び方
+title: キャンプの水出し紅茶｜仕込みは自宅の冷蔵庫が前提、持ち運びの安全性は未確認
 slug: outdoor-camp-mizudashi-koucha
 date: 2026-07-28
 updated: 2026-12-06
-description: キャンプで水出し紅茶を楽しみたい方へ。前夜の仕込み方、保冷ボトルの選び方、屋外の持ち運びで出典では確認できていない点、渋みが出にくい茶葉選びをまとめました。
+description: 水出し紅茶は自宅の冷蔵庫で仕込むのが前提で、屋外へ持ち運んだ場合の安全性は出典で確認できていません。そのうえで、キャンプに持っていく場合の流れ、ボトルと茶葉の選び方をまとめました。
 tags: [紅茶, 水出し紅茶, アイスティー, アウトドア, キャンプ]
 hero: /images/outdoor-camp-mizudashi-koucha/hero.webp
 status: published
@@ -20,7 +20,7 @@ category: how-to
 
 キャンプ場で水出し紅茶をゼロから仕込むのは、実はハードルが3つあります。
 
-1. **時間がかかる** — 水出しは茶葉が開くまで冷蔵で4〜8時間ほどが目安です（茶葉パッケージの表示を目安にしてください）。到着してから仕込んでも、飲めるのは翌朝以降になります
+1. **時間がかかる** — 水出しは茶葉が開くまで冷蔵で4〜8時間ほどが目安です（茶葉パッケージの表示を目安にしてください）。到着してから仕込むと、飲めるまで数時間待つことになります
 2. **温度管理が難しい** — クーラーボックスの中は保冷剤の配置や開け閉めの頻度で温度が変わりやすく、一定に保つのに気を配る必要があります
 3. **道具が増える** — ボトル・茶葉・タイマー管理など、荷物と手間が増えます
 
@@ -36,7 +36,7 @@ category: how-to
 
 ## 茶葉の選び方
 
-水出しに向く茶葉の基準は、日常の水出しアイスティーと変わりません。渋みが出にくいとされる品種（ディンブラなど）や、粒の大きいオーソドックス製法の茶葉を選ぶと、時間が多少延びても渋くなりにくくなります。具体的な茶葉の選び方とおすすめ商品は、[水出しアイスティーに合う茶葉の比較記事](/posts/mizudashi-tea-leaves/)でまとめていますので、あわせてご覧ください。
+水出しに向く茶葉の基準は、日常の水出しアイスティーと変わりません。クセが少なく飲みやすいとされる産地（ディンブラなど）の茶葉や、粒の大きいオーソドックス製法の茶葉が候補になります。具体的な茶葉の選び方とおすすめ商品は、[水出しアイスティーに合う茶葉の比較記事](/posts/mizudashi-tea-leaves/)でまとめていますので、あわせてご覧ください。
 
 仕込みの手軽さも大事です。計量の手間がないティーバッグタイプは扱いやすく、茶葉を使う場合は茶こしカプセルに入れる分量を前夜に量っておくと楽になります。
 
@@ -44,15 +44,15 @@ category: how-to
 
 ### 1. 手持ちの水筒を「水出し茶ボトル」に変える
 
-すでに広口タイプの水筒を持っている場合、茶こしカプセルを1つ追加することで水出し茶ボトルとして使えます。商品ページには口径55mm以上・450ml以上の水筒向けと記載があるため、手持ちの水筒のサイズを確認してください。なお商品ページは茶葉全般向けの記載で、紅茶への対応は明記されていません。茶葉を直接カプセルに入れて水を注ぎ、冷蔵庫で抽出して、茶葉パッケージの表示の時間を目安にカプセルごと引き上げる使い方ができます。新しいボトルを買い足す必要がなく、普段使いの水筒と兼用できるのが利点です。
+すでに広口タイプの水筒を持っている場合、茶こしカプセルを1つ追加することで水出し茶ボトルとして使えます。商品ページには口径55mm以上・450ml以上の水筒向けと記載があるため、手持ちの水筒のサイズを確認してください。なお商品ページは茶葉全般向けの記載で、紅茶への対応は明記されていません。茶葉を直接カプセルに入れて水を注ぎ、冷蔵庫で抽出して、茶葉パッケージの表示の時間を目安にカプセルごと引き上げる使い方ができます。新しいボトルを買い足す必要がなく、普段使いの水筒と兼用できるのが利点です。ただし東京都保健医療局は水出しの麦茶についての回答で、保存容器に口をつけずコップなどに注いで短期間で飲みきるよう案内しています（出典: [東京都保健医療局 作った飲料の保存](https://www.hokeniryo.metro.tokyo.lg.jp/anzen/anzen/food_faq/sonota/sonota12)）。水筒を抽出に使う場合も直接口をつけず、コップなどに注いで飲んでください。
 
-★4.73（111件） [お茶旅 茶こしカプセルはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e97f.447fb70f.5824e980.bbfeff1c/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fkimuraen%2Fochatabi%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.74（117件） [お茶旅 茶こしカプセルはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e97f.447fb70f.5824e980.bbfeff1c/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fkimuraen%2Fochatabi%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### 2. 前夜仕込みした紅茶をたっぷり運ぶ保冷ボトル
 
 家族や友人と分けて飲む前提であれば、保冷ボトルに前夜仕込みの紅茶をそのまま入れて持っていくほうが手早く済みます。容量や重さは製品によって異なるため、商品ページの仕様を確認し、荷物の量に合うものを選びましょう。
 
-★4.72（808件） [TAKEYA サーモフラスクはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e999.67edd43e.5824e99b.f5b68678/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftakeya-tea%2F15092000%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.72（823件） [TAKEYA サーモフラスクはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e999.67edd43e.5824e99b.f5b68678/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftakeya-tea%2F15092000%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 どちらも一長一短があるので、手持ちの水筒を使いたいか、保冷ボトルを使いたいかで選ぶとよいでしょう。
 
@@ -65,7 +65,7 @@ category: how-to
 ## よくある質問
 
 **Q. 何人分くらい作ればいいですか？**
-1人あたり300〜400ml程度が目安です。4人分なら計算上は1.2〜1.6Lです。
+この記事では、マグ1〜2杯分として1人あたり300〜400mlを想定しています。4人分なら計算上は1.2〜1.6Lです。実際に飲む量に合わせて加減してください。
 
 ## まとめ：冷蔵庫の外の安全性は、出典で確認できていない
 
