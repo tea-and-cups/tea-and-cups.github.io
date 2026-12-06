@@ -1,9 +1,9 @@
 ---
-title: 紅茶の二煎目は飲める？味の変化と茶葉別の目安
+title: 紅茶の二煎目は飲める？茶葉別の目安と味の変化
 slug: koucha-nisenme-degarashi-tanoshimikata
 date: 2026-09-03
-updated: 2026-11-09
-description: 紅茶の二煎目は、大きな茶葉なら飲めますが、味は一煎目より軽くなります。味の変化と、ホールリーフ・細かい茶葉・ティーバッグ別の目安、淹れるコツと茶葉の選び方をまとめました。
+updated: 2026-12-06
+description: 紅茶の二煎目は、ホールリーフ（大きな茶葉）なら飲めて味は軽め、細かい茶葉やティーバッグは薄くなりがちです。味の変化、淹れるコツ、二煎目に向く茶葉の選び方も整理しました。
 tags: [紅茶, リーフティー, 淹れ方]
 hero: /images/koucha-nisenme-degarashi-tanoshimikata/hero.webp
 status: published
