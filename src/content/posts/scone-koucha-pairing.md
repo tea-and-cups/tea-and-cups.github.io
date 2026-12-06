@@ -2,7 +2,7 @@
 title: スコーンと紅茶のペアリング｜クロテッドクリームの代用アイデアと合わせたい茶葉
 slug: scone-koucha-pairing
 date: 2026-09-09
-updated: 2026-09-09
+updated: 2026-12-06
 description: スコーンに合う紅茶をタイプ別に整理し、クロテッドクリームの代用アイデア、クリームとジャムを塗る順番、濃いめに淹れるコツをまとめました。
 tags: [紅茶, スコーン, ペアリング, アフタヌーンティー, クロテッドクリーム, 楽しみ方]
 hero: /images/scone-koucha-pairing/hero.webp
@@ -48,7 +48,7 @@ category: how-to
 
 いずれも本物のクロテッドクリームとは風味も口当たりも異なります。特有の、少し香ばしくねっとりしたコクは加熱製法ならではのもので、代用品では再現しきれません。近い満足感を手軽に得るための工夫、と考えるのがちょうどよい距離感です。
 
-使うときのコツもいくつかあります。マスカルポーネはすくうと角が立つくらいの固さで、クロテッドクリームよりやや締まった口当たりになります。冷えていると固いので、5〜10分ほど室温に置くとスコーンに塗り広げやすくなります。ヨーグルトを使う代用は、キッチンペーパーやコーヒーフィルターで半日ほど水を切ると、ゆるさが気になりにくくなります。本式の味を一度知っておきたい場合は、英国ブランドの小分けタイプを一つ試してみると比較の基準ができます（後述）。
+使うときのコツもいくつかあります。マスカルポーネはすくうと角が立つくらいの固さで、クロテッドクリームよりやや締まった口当たりになります。ヨーグルトを使う代用は、水切りをしておくとゆるさが気になりにくくなります。明治の案内では、キッチンペーパーを敷いたざるにヨーグルトを入れてボウルに重ね、ラップをかけて冷蔵庫で水を切り、半量くらいになるまでの目安は約一昼夜です（道具や分量、温度で時間は変わります。出典: [明治 水切りヨーグルト](https://www.meiji.co.jp/meiji-shokuiku/shokuikurecipe/iroha/basic/dairy/05/)）。本式の味を一度知っておきたい場合は、英国ブランドの小分けタイプを一つ試してみると比較の基準ができます（後述）。
 
 ## クリームとジャム、塗る順番は？
 
@@ -82,17 +82,17 @@ category: how-to
 
 ### 1. まず選びやすい紅茶専門店のティーバッグ
 
-インド紅茶専門店シルバーポットの、種類を選べるティーバッグのアソートです。ダージリンやセイロン、アッサム系のブレンドなど幅広くそろい、スコーンに合う濃いめの紅茶を探すのに使いやすい一箱です。水出し用の茶葉も選べ、レビュー件数も多く、はじめの一箱として選びやすい高評価のセットです。
+インド紅茶専門店シルバーポットの、種類を選べるティーバッグのアソートです。ダージリンやセイロン、アッサム系のブレンドなど幅広くそろい、スコーンに合う濃いめの紅茶を探すのに使いやすい一箱です。水出し用の茶葉も選べます。レビュー件数が多く、はじめの一箱の候補になります。
 
 [![シルバーポット 選べるティーバッグ マーケットセット](/images/scone-koucha-pairing/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2F1017951%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.67（3477件） [選べるティーバッグ マーケットセットはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2F1017951%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.67（3503件） [選べるティーバッグ マーケットセットはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2F1017951%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### 2. 本式のクロテッドクリームを試すなら
 
-英国ロダス社の、伝統製法で作られたクロテッドクリームです。28gの小分けが10個入りで、少しずつ使えて使い切りやすいのが利点です。代用アイデアで近づけたコクと、本式の香ばしさ・口当たりを比べてみたい方に向いた、レビュー件数の安定した定番です。要冷蔵なので、届いたら早めに楽しんでください。
+英国ロダス社の、伝統製法で作られたクロテッドクリームです。28gの小分けが10個入りで、少しずつ使えて使い切りやすいのが利点です。代用アイデアで近づけたコクと、本式の香ばしさ・口当たりを比べてみたい方に向いた、レビューが144件ある一品です。冷凍便で届く商品で、賞味期限は商品ページの記載で解凍後10日です。
 
-★4.57（143件） [ロダス社 クロテッドクリーム 28g×10個はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ea98.d77efa78.5824ea99.1d4ed7d6/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fmangos%2F10000158%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.57（144件） [ロダス社 クロテッドクリーム 28g×10個はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ea98.d77efa78.5824ea99.1d4ed7d6/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fmangos%2F10000158%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### 3. フルーツ入りスコーンに合わせるアールグレイ
 
