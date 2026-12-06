@@ -2,7 +2,7 @@
 title: ミルクティーに合う茶葉の選び方｜牛乳・低脂肪乳・植物性ミルクの違いも解説
 slug: milktea-chaba-milk-hikaku
 date: 2026-08-30
-updated: 2026-08-30
+updated: 2026-12-06
 description: ミルクティーに向く茶葉を、コク・渋み・使いやすさでタイプ別に比較しました。アッサムやセイロン（ウバ）などの特徴の違いに加え、牛乳・低脂肪乳・植物性ミルクを合わせたときの味の変化と、いれ方の基本もご紹介します。
 tags: [紅茶, ミルクティー, 茶葉, いれ方]
 hero: /images/milktea-chaba-milk-hikaku/hero.webp
@@ -39,21 +39,21 @@ category: tea-leaves
 
 インド北東部アッサム地方の紅茶で、麦芽のような香ばしさと強いコクが持ち味です。粒状のCTC茶葉は成分が早く出るため、少ない蒸らし時間でも濃く仕上がり、鍋で煮出すロイヤルミルクティーにも向きます。ミルクティーの「これぞ王道」という味を求めるなら、まず試したいタイプです。
 
-★4.63（981件） [サンタローサ 有機JAS アッサムCTC 100gはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.63（998件） [サンタローサ 有機JAS アッサムCTC 100gはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-有機JAS認証で香料や酸化防止剤を使っていない、シンプルなアッサムCTCです。レビュー件数が多く評価も安定しており、はじめてミルクティー用の茶葉を買う方にも選びやすい高評価の1点です。100gと使い切りやすい量で、湯を注いで3分ほど蒸らすだけでもしっかり色と味が出ます。
+有機JAS認証で香料や酸化防止剤を使っていない、シンプルなアッサムCTCです。レビュー件数が多く評価も安定しており、はじめてミルクティー用の茶葉を買う方にも選びやすい1点です。量は100gで使い切りやすいサイズです。CTC茶葉なので、短めの蒸らしでも色と味が出やすいタイプです。
 
 ### 2. 渋みとキレタイプ — ウバなどのセイロン
 
-スリランカの高地産、ウバの紅茶です。メントールのような清涼感のある香りと、キリッとした渋みが特徴で、世界三大紅茶のひとつにも数えられます。牛乳を加えるとコクが出つつも後味が重くなりすぎず、「濃いのにすっきり」というミルクティーに仕上がります。渋みが立ちやすいので、蒸らし時間はやや短めから試すのがおすすめです。
+スリランカの高地産、ウバの紅茶です。メントールのような清涼感のある香りと、キリッとした渋みが特徴で、世界三大紅茶のひとつにも数えられます。牛乳を加えるとコクが出つつも後味が重くなりすぎず、「濃いのにすっきり」というミルクティーになりやすいとされます。渋みが立ちやすいので、蒸らし時間はやや短めから試すのがおすすめです。
 
-★4.62（78件） [サンタローサ 有機JAS セイロン ウバ 80gはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fwindfarm_ceylon_tea1%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.62（81件） [サンタローサ 有機JAS セイロン ウバ 80gはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fwindfarm_ceylon_tea1%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-こちらも有機JAS認証のシングルオリジンで、ウバらしい香りとコクのバランスがとれた高評価の1点です。ストレートでもレモンティーでもおいしく、ミルクを入れる日と入れない日で飲み分けたい方に使い回しやすい茶葉です。
+こちらも有機JAS認証のシングルオリジンです。ストレートやレモンティーにも使え、ミルクを入れる日と入れない日で飲み分けたい方に向きます。
 
 ### 3. 毎日の定番タイプ — アッサムのブレンド
 
-アッサムを主体に飲みやすく整えたブレンドです。単一産地の茶葉は個性がはっきりしている分、季節や茶園によって印象が変わることもありますが、ブレンドは味が安定していて、いつ買っても大きく外れません。銘柄にこだわらず「毎朝のミルクティー用にストックしておく1袋」として気軽に使えます。
+アッサムを主体に飲みやすく整えたブレンドです。単一産地の茶葉は個性がはっきりしている分、季節や茶園によって印象が変わることもありますが、ブレンドは一般に、味が安定するように配合されます。銘柄にこだわらず「毎朝のミルクティー用にストックしておく1袋」として気軽に使えます。
 
 [![シルバーポット アッサム ハウスブレンド Sweet&Strong 100g](/images/milktea-chaba-milk-hikaku/products/3.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fassamhouseblend%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
@@ -65,7 +65,7 @@ category: tea-leaves
 
 同じ茶葉でも、合わせるミルクによってミルクティーの印象は変わります。
 
-- **普通牛乳（成分無調整）** — 乳脂肪分が調整されていないぶんコクとまろやかさがいちばん出ます。紅茶の渋みをやわらげる働きも強いとされ、王道のミルクティーにするならこれが基準になります。冷たいミルクを少量から加え、色を見ながら調整すると入れすぎを防げます。
+- **普通牛乳（成分無調整）** — 乳脂肪分が調整されていないぶんコクとまろやかさが出やすいとされます。紅茶の渋みをやわらげる働きも強いとされ、王道のミルクティーにするならこれが基準になります。冷たいミルクを少量から加え、色を見ながら調整すると入れすぎを防げます。
 - **低脂肪乳・無脂肪乳** — さっぱりとした飲み口で、カロリーを抑えたいときに向きます。ただしコクは弱くなるため、茶葉をやや濃いめに出すとバランスが取りやすくなります。無脂肪だと水っぽく感じることがあるので、その場合は低脂肪乳のほうが無難です。
 - **豆乳** — ほんのり豆の風味とコクが加わります。無調整豆乳は熱い紅茶に一気に入れると分離してぼそつくことがあるため、豆乳を先にカップに入れて温め、そこへ紅茶を注ぐと分離しにくくなります。調製豆乳のほうが甘みがあり分離もしにくめです。
 - **オーツミルク・アーモンドミルクなどの植物性ミルク** — 商品によって甘さや濃度の差が大きいのが特徴です。バリスタ向け（フォーム用）と表記のあるタイプは紅茶にもなじみやすい傾向があります。まずは無糖タイプを選び、甘みは好みで足すと調整しやすくなります。
@@ -88,13 +88,13 @@ category: tea-leaves
 ## よくある質問
 
 **Q. ティーバッグでもおいしいミルクティーは作れますか？**
-A. 作れます。アッサムやセイロンをうたったティーバッグを選び、カップとフタで蒸らして濃いめに出せば十分です。ティーバッグは最後に軽く振る程度にし、強く絞ると雑味が出ます。
+A. 作れます。アッサムやセイロンをうたったティーバッグを選び、カップとフタで蒸らして濃いめに出してみてください。引き上げるときは振ったり強く絞ったりせず、数回静かに上下させる程度にすると雑味が出にくいとされます。
 
 **Q. アールグレイでミルクティーにしてもいいですか？**
-A. 好みで問題ありません。ベルガモットの香りとミルクの相性は良く、ロンドンではポピュラーな飲み方です。ただし香りが飛びやすいので、蒸らしすぎないほうが華やかさが残ります。
+A. 好みで問題ありません。ベルガモットの香りとミルクの組み合わせを楽しむ飲み方です。香りを生かしたい場合は、蒸らしすぎないほうが華やかさが残りやすくなります。
 
 **Q. ダージリンをミルクティーにするのはもったいないですか？**
-A. セカンドフラッシュのようなコクのあるダージリンならミルクでもおいしくいただけます。ファーストフラッシュの繊細なタイプは、ストレートのほうが持ち味を楽しめます。
+A. セカンドフラッシュのようなコクのあるダージリンなら、ミルクを合わせる楽しみ方もあります。ファーストフラッシュの繊細なタイプは、ストレートのほうが持ち味を楽しめます。
 
 **Q. 砂糖は入れたほうがいいですか？**
 A. 必須ではありません。ただし少量の甘みは茶葉のコクと香りを引き立てるため、ロイヤルミルクティーではひとつまみ加えるレシピが一般的です。まず無糖で飲んでみて、物足りなければ足すとよいでしょう。
