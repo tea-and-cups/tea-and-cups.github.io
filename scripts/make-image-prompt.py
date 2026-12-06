@@ -98,13 +98,11 @@ hero画像に焼き込む見出し文言の必須指定（D-0173）:
   右下を空ける指示（D-0274）は4枚モードと同じ。条件の分岐（D-0152）とCTA帯は適用しない。
   4枚モードの引数・出力は変えていない。
 
-比較の二分割構図（実験 EX-0004・pin>=398・D-0317）:
-  型「比較グリッド」で文言がちょうど3件のPinは、フラグ無しで型の指示方針が左右二分割に置き換わる。
-  文言は1件目=見出し・2件目=左の対象・3件目=右の対象、CTA帯なし、配色は琥珀・生成り・深い茶。
-  文言が1〜2件のとき・ほかの型のときは従来どおり。比べていない記事の比較グリッドには3件を書かない。
-  --compare-split <スロット>（4枚モードは pin1〜pin3・先行ピンのモードは pin）は互換のために受け付ける
-  （付けても結果は同じ。型・件数が合わなければエラー）。戻すときは COMPARE_SPLIT_AUTO を False にする
-  （その場合は --compare-split を付けたPinだけが二分割になる）。
+比較の二分割構図（実験 EX-0004・D-0317。判定は戻しで、自動適用は止めた・D-0340）:
+  型「比較グリッド」は文言の件数に関係なく TYPE_GUIDANCE の指示方針を使い、CTA帯も通常どおり扱う。
+  --compare-split <スロット>（4枚モードは pin1〜pin3・先行ピンのモードは pin）を付けたPinだけが
+  左右二分割（文言3件=見出し・左の対象・右の対象、CTA帯なし）になる。型・件数が合わなければエラー。
+  通常の手順では付けない。
 
 使い方:
   python site/scripts/make-image-prompt.py <slug> --hero-text "見出し文言"
@@ -592,10 +590,10 @@ TYPE_GUIDANCE = {
 }
 
 
-# 比較の二分割構図（実験 EX-0004・D-0317）。型「比較グリッド」で文言がちょうど3件のPinは、指示方針を自動で置き換える。
-# --compare-split は互換のために受け付ける（付けても付けなくても同じ。付けて条件を満たさなければエラー）。
+# 比較の二分割構図（実験 EX-0004・D-0317）。判定は戻し（2026-12-06）のため自動適用はしない（D-0340）。
+# --compare-split を付けたPinだけが二分割になる（付けて条件を満たさなければエラー）。
 # 固定する値は、ピン354以降44枚の実測の最頻値: 文言3件（2件と同数・見出し1＋左右の対象2）・CTA帯なし・配色は全画像共通の3色基調。
-COMPARE_SPLIT_AUTO = True   # 実験を戻すときは False（--compare-split を付けたPinだけが二分割になる）
+COMPARE_SPLIT_AUTO = False
 COMPARE_SPLIT_OPT = "--compare-split"
 COMPARE_SPLIT_STYLE = "比較グリッド"
 COMPARE_SPLIT_TEXT_COUNT = 3
@@ -656,13 +654,13 @@ def check_compare_split(slot, style, texts):
 
 
 def is_compare_split(style, texts):
-    """型が比較グリッドで文言がちょうど3件なら二分割構図になる（EX-0004・D-0317。--compare-split が無くても）。"""
+    """二分割構図の自動適用の判定。COMPARE_SPLIT_AUTO が False の間は常に False（EX-0004 は戻し・D-0340）。"""
     return COMPARE_SPLIT_AUTO and style == COMPARE_SPLIT_STYLE and len(texts) == COMPARE_SPLIT_TEXT_COUNT
 
 
 def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False):
     """Pin一枚分の依頼文を組み立てる。cta_textがあればCTA帯の指示を足す（D-0152）。
-    比較グリッド＋文言3件（または compare_split=True）は型の指示方針を左右二分割に置き換え、CTA帯は付けない。"""
+    compare_split=True（--compare-split）は型の指示方針を左右二分割に置き換え、CTA帯は付けない。"""
     compare_split = compare_split or is_compare_split(style, texts)
     if compare_split:
         cta_text = None   # 二分割構図のPinはCTA帯なしに固定する（EX-0004）
