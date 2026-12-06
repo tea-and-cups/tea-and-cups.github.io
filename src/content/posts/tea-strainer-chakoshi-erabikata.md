@@ -2,7 +2,7 @@
 title: 茶こし（ティーストレーナー）の選び方｜網目の細かさ・受け皿の有無・使う場所で比べる
 slug: tea-strainer-chakoshi-erabikata
 date: 2026-09-01
-updated: 2026-11-01
+updated: 2026-12-06
 description: 茶こし（ティーストレーナー）を選ぶときに比べる基準は、網目の細かさ・受け皿の有無・使う場所の3つ。この3つの基準を押さえたうえで、深型バスケット型・ティーボール型・ハンドル付きの細メッシュの3タイプを比較し、お手入れと衛生のコツもまとめました。
 tags: [紅茶, 道具, リーフティー]
 hero: /images/tea-strainer-chakoshi-erabikata/hero.webp
@@ -44,9 +44,9 @@ category: teaware
 
 [![ipow 茶こし ステンレス 深型 取っ手と蓋付き ティーストレーナー](/images/tea-strainer-chakoshi-erabikata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824ed05.6a631d9b.5824ed06.2ae8611a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fipow%2Fb07n2kcdhg%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.72（409件） [ipow 深型ティーストレーナー（取っ手・蓋付き）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed05.6a631d9b.5824ed06.2ae8611a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fipow%2Fb07n2kcdhg%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.72（419件） [ipow 深型ティーストレーナー（取っ手・蓋付き）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed05.6a631d9b.5824ed06.2ae8611a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fipow%2Fb07n2kcdhg%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-レビュー件数が400件を超えて評価も安定した、高評価のイチ押しです。商品ページには二重のメッシュと記載があり、商品名のとおり取っ手と蓋が付きます。コーヒーフィルターとしても使えるとの記載もあるため、キッチンの道具を増やしたくない人にも向きます。受け皿の付属は商品ページで確かめてください。
+レビュー件数が400件を超えて評価も安定しています。リーフティーのまず1本としては、当サイトの選定でのイチ押しです。取っ手と蓋が付く深型であることを理由に選びました。当サイト独自の総合スコア（レビュー評価・レビュー件数・価格・ブランドから算出）でも基準を満たしていますが、点数だけならOXOが上です。商品ページには二重のメッシュと記載があり、商品名のとおり取っ手と蓋が付きます。コーヒーフィルターとしても使えるとの記載もあるため、キッチンの道具を増やしたくない人にも向きます。受け皿の付属は商品ページで確かめてください。
 
 「まずリーフティーを始めてみたい」という段階なら、この形をひとつ持っておけば、ポットでもマグでも困りません。
 
@@ -58,17 +58,17 @@ category: teaware
 
 [![OXO オクソー ツイスト ティーボール 茶こし インフューザー](/images/tea-strainer-chakoshi-erabikata/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824ed19.228883d3.5824ed1a.ca7c2bba/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Foxojapan%2Foxr-00011749%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.78（86件） [OXO ツイスト ティーボールはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed19.228883d3.5824ed1a.ca7c2bba/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Foxojapan%2Foxr-00011749%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.78（87件） [OXO ツイスト ティーボールはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed19.228883d3.5824ed1a.ca7c2bba/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Foxojapan%2Foxr-00011749%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-キッチンツールで知られるOXOの製品で、3タイプの中では表示上の評価がもっとも高く（★4.78）、レビュー件数は86件と、ほかの2商品に比べるとまだ少なめです。商品名にある「ツイスト」の構造など、詳しい仕様は商品ページでご確認ください。サイズは商品ページに高さ4.5cmと記載があります。マグ抽出を手軽にしたい人に向く一品です。
+キッチンツールで知られるOXOの製品で、3タイプの中では表示上の評価がもっとも高く（★4.78）、レビュー件数は87件と、ほかの2商品に比べるとまだ少なめです。商品名にある「ツイスト」の構造など、詳しい仕様は商品ページでご確認ください。サイズは商品ページに高さ4.5cmと記載があります。マグ抽出を手軽にしたい人に向く一品です。
 
 ### 3. ハンドル付きの細メッシュ — 微粉まで漉してクリアな一杯に
 
 持ち手のついたお椀型のストレーナーを、注ぐときにカップやポットの口に当てて使う従来型です。ここで取り上げるのは、金属線をすき間なく織り込んだ「タタミ織り（畳織り）」の200メッシュという非常に細かい網のもの。微粉やダストまで受け止めるので、細かい茶葉が通りにくく、カップの底に沈殿しにくいとされる網です。フレーバーティーやブレンドティーのように細かい茶葉が混じりやすいお茶で差が出ます。
 
-★4.73（126件） [ナガオ ハイテックストレーナー（タタミ織り）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed3d.5185cc06.5824ed3e.43b1ac92/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fidea-happy-life%2F10003315%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.72（130件） [ナガオ ハイテックストレーナー（タタミ織り）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824ed3d.5185cc06.5824ed3e.43b1ac92/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fidea-happy-life%2F10003315%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-新潟・燕三条でつくられる日本製で、18-8ステンレスのタタミ織りを使った本格タイプです。商品ページではS・M・Lの3サイズ（直径5.5〜7.5cm）が選べるため、手持ちの器に合わせられます。目が細かいぶん茶渋がたまると詰まりやすいため、使ったらすぐ洗う習慣とセットで長く使う道具です。商品ページに受け皿が付属する記載は見当たらないため、小皿を添えるとテーブルが汚れにくくなります。澄んだ一杯を求める人に向きます。
+新潟・燕三条でつくられる日本製で、18-8ステンレスのタタミ織りを使った本格タイプです。商品ページではS・M・Lの3サイズ（直径5.5〜7.5cm）が選べるため、手持ちの器に合わせられます。商品ページに受け皿が付属する記載は見当たらないため、小皿を添えるとテーブルが汚れにくくなります。澄んだ一杯を求める人に向きます。
 
 ## 目の細かさはどれくらい必要？
 
@@ -84,11 +84,11 @@ category: teaware
 
 ## お手入れと衛生のコツ
 
-ティーストレーナーは濡れた茶葉が残りやすく、放置すると茶渋やにおいの原因になります。長く清潔に使うために、次の3点を習慣にしておくと安心です。
+茶こし専用の手入れ案内は、出典で確認できていません。ここでは参考として、和平フレイズのステンレス製品の案内（ページ内では鍋やケトルに触れています）を紹介します。お持ちの茶こしに取扱表示がある場合は、そちらを優先してください（出典: [和平フレイズ ステンレス製品について](https://www.wahei.co.jp/reading/149.html)）。
 
-1. **使ったらすぐ茶葉を捨てて水洗い** — 乾いてこびりつくと網の目に詰まって取れにくくなります。流水を網の裏側から当てるように流すと、詰まった茶葉を押し出しやすくなります。
-2. **茶渋が気になったら、ぬるま湯でやわらかいブラシを使って軽くこする** — 金属たわしは網を傷めるおそれがあるので避けます。
-3. **しっかり乾かしてから収納** — 濡れたまましまうと水あかやにおいが出ます。受け皿や小皿の上で自然乾燥させ、乾いてから引き出しへ。
+- **洗い方** — 温かいうちに、台所用中性洗剤とスポンジで洗う
+- **片付け方** — 使ったらすぐ水でよく洗い、水分をよく拭き取ってから片付ける
+- **さびの原因** — 他からのもらいさびや、酸性・塩分の強いもので表面の被膜（不動態）が壊れることが、原因として挙げられています
 
 ## よくある質問
 
@@ -100,9 +100,6 @@ category: teaware
 
 **Q. ティーボール型だと味が薄い気がします。**
 ボールが小さく、茶葉がふくらみきれていない可能性があります。容量にゆとりのあるものに替える、茶葉の量を少し増やす、蒸らし時間を長めにとる、のいずれかで調整できます。繊細な香りを引き出したいときは、茶葉が自由に動けるポット抽出のほうが向いています。
-
-**Q. 網が茶色くなってきました。買い替えるべきですか？**
-茶渋による着色は破れ・変形・目詰まりが無ければ使い続けて構いません。洗い方を見直すと薄くなることもあります。網が破れている、変形して受け皿に安定して置けない、目詰まりが洗っても取れない、という状態になったら買い替えの目安です。
 
 ## まとめ：まず深型バスケット型の1本、こだわりが出たら細メッシュ
 
