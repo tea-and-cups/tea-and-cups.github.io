@@ -2,7 +2,7 @@
 title: 紅茶の淹れ方｜初めてでも失敗しにくい3つの基本とリーフ・ティーバッグの手順
 slug: koucha-kihon-no-irekata
 date: 2026-09-08
-updated: 2026-11-29
+updated: 2026-12-06
 description: 紅茶を初めて淹れるときの茶葉・お湯・蒸らし時間の基本を整理。リーフティーとティーバッグの手順、茶葉の大きさに合わせた蒸らし時間、そろえる道具を紹介します。
 tags: [紅茶, 淹れ方, 入門]
 hero: /images/koucha-kihon-no-irekata/hero.webp
@@ -34,7 +34,7 @@ category: how-to
 
 茶葉の形状によっても適量は少し変わります。細かい茶葉（BOPやファニングスなど）は同じ重さでもかさが小さく、成分が早く出ます。大きい茶葉（OPなど）はかさが大きめで、ゆっくり出ます。グレード表記の見方は[茶葉のグレードの読み方（OP・BOP・CTC）](/posts/chaba-grade-op-bop-ctc-yomikata/)で解説しています。
 
-ティーバッグの場合は、**1杯につき1個**が目安です。濃さは個数ではなく蒸らし時間で調整すると、渋みが出すぎません。
+ティーバッグの場合は、**1杯につき1個**が目安です。蒸らし時間はパッケージの表示を基準にし、長く置きすぎないようにします。
 
 | 淹れる量 | リーフの目安 | お湯の量 |
 |---|---|---|
@@ -87,17 +87,17 @@ category: how-to
 
 ## そろえると失敗しにくい道具
 
-基本の淹れ方に必要なのは「量る」「計る」「対流させる」の3つを助ける道具です。まずはこの3点から始めると、味が安定します。
+淹れ方を身につけるのに役立つ、ポット・砂時計・練習用の茶葉の3点を紹介します。
 
-### ジャンピングを見られるガラスのティーポット — 抽出の様子を確かめたい方に
+### 中が見えるガラスのティーポット — 抽出の様子を確かめたい方に
 
-中身が見える耐熱ガラスのポットは、茶葉が上下に動くジャンピングの様子がそのまま確認できます。うまく対流していない時は、お湯の勢いや温度を見直すサインになります。丸みのある形は茶葉が動く余地があり、注ぎ口の茶こしでリーフもそのまま淹れられます。
+中身が見える耐熱ガラスのポットは、抽出が進んで水色（すいしょく）が濃くなる様子を外から確かめられます。下で紹介するHARIOの茶茶急須にはステンレスの茶こしが付いていて、商品画像では本体の内側に大きな網状の茶こしが入る形です。茶葉が広く動くジャンピングを重視する場合は、茶こしの形を商品ページで確かめてください。
 
 [![HARIO 茶茶急須 丸 700ml 耐熱ガラス 茶こし付き](/images/koucha-kihon-no-irekata/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e477.9a2e0b26.5824e478.843c8461/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fksrainbow%2Fchjm70t%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.84（70件） [HARIO 茶茶急須 丸 700ml はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e477.9a2e0b26.5824e478.843c8461/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fksrainbow%2Fchjm70t%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.85（71件） [HARIO 茶茶急須 丸 700ml はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e477.9a2e0b26.5824e478.843c8461/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fksrainbow%2Fchjm70t%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-レビュー評価・件数とも高い高評価のイチ押しです。約700mlは2〜3杯分にちょうどよく、はじめの一つに向きます。
+当サイトの選定でのイチ押しです（レビュー評価・レビュー件数・価格・ブランドから出す当サイト独自の総合スコアで選んでいます）。容量は700mlで、商品ページではマグカップなら約2〜3杯分と案内されています。
 
 ### 蒸らし時間をはかる砂時計 — 感覚で止めてしまいがちなときに
 
@@ -124,13 +124,13 @@ category: how-to
 ## よくある質問
 
 **Q. ティースプーンがありません。何で代用できますか？**
-カレースプーン（大さじに近いもの）ではなく、小さめのティースプーンやベビースプーンが目安に近いです。一度キッチンスケールで「1杯＝約2〜3g」を量っておくと、以降は目分量でも大きく外しません。
+キッチンスケールで1人分2〜3gを量るのが確実です。ほかのスプーンを使う場合も、一度量って何杯で2〜3gになるかを確かめてください。
 
 **Q. 熱湯を使うと渋くなりすぎます。**
-渋みの主な原因は、湯温より「蒸らしすぎ」と「茶葉の量が多い」ことが多いです。まず時間を守り、それでも強ければ茶葉を1杯ぶん減らします。それでも気になる茶葉は、湯温を少し下げる調整に進みます。
+渋みの主な原因は、湯温より「蒸らしすぎ」と「茶葉の量が多い」ことが多いです。まず時間を守り、それでも強ければ茶葉の量を少し減らします。それでも気になる茶葉は、湯温を少し下げる調整に進みます。
 
 **Q. 水道水の味が気になります。**
-汲みたての水を蓋を開けたまま沸かすとカルキ臭が抜けやすくなるといわれます。地域の水が硬めで合わないと感じる場合は、浄水ポットや硬度の低い軟水を試す手もあります（[紅茶と水の関係](/posts/koucha-mizu-nansui-kousui/)）。
+水道水の味が気になる場合は、浄水ポットを使う手もあります。地域の水が硬めで合わないと感じるなら、硬度の低い軟水も候補です（[紅茶と水の関係](/posts/koucha-mizu-nansui-kousui/)）。
 
 **Q. ポットで淹れて余ったらどうすればいいですか？**
 茶葉を入れたままにすると渋くなるので、蒸らし終わったら茶こしで別のポットやサーバーに移します。飲みたいときは、あらためて淹れ直すのがおすすめです。
