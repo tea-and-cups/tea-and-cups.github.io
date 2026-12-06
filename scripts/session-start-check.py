@@ -82,6 +82,9 @@ CHILD_SCRIPTS = [
     # check-replacement-pins.py: 常に終了コード0（D-0282）。REPLACEMENT_OPEN は報告対象、
     # REPLACEMENT_NONE は HEADER で報告対象外にしてある。
     ("check-replacement-pins.py", {0}),
+    # check-video-cleanup.py: 常に終了コード0（D-0342）。片付け待ちの動画が無ければ何も出さない（見出しも出ない）。
+    # VIDEO_CLEANUP_PENDING（件数と理由）と、台帳に載ってから2日を過ぎた動画の【警告】は報告対象。
+    ("check-video-cleanup.py", {0}),
     # production-run.py open は D-0264 で停止したため登録しない。
 ]
 

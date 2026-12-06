@@ -41,6 +41,13 @@ AI表示の項目（isAiGenerated・aiAssisted 等）は付けない（Sho 判�
   video-tmp から git rm して commit・push し、URL が 404 を返すのを確かめてから台帳に削除日を書く。
   1件でも送信済みでなければ消さない。--wait を付けると、送信済みになるまで30秒間隔で確かめる（上限15分）。
   404 が上限（15分）内に確かめられなければ削除日を書かない（次回の --cleanup は404の確認から再開する）。
+  続けて（D-0342）:
+  (a) make-video.py の prune（消してよい動画すべて・prune_all）を呼ぶ。結果は reports/video-cleanup-log.md。
+  (b) 台帳のすべての行に削除日があり、video-tmp に README.md と .nojekyll しか無いときに限り、video-tmp の履歴を
+      その2ファイルだけの1本の根のコミットに作り直して強制 push し（rebuild_history・強制 push はこのリポジトリだけ）、
+      ローカルで reflog expire と gc を行う。既に1本の根のコミットで origin と同じなら何もしない。
+      push に失敗したら、次回の --cleanup が push からやり直す（ローカルは作り直したまま）。
+  --dry-run は (a)(b) も見込みだけ出す。--ledger で検証用の台帳を渡したときは (a)(b) をしない（本物を触らないため）。
 
 --status:
   読み取りだけ。台帳の postId ごとに Buffer の status・sentAt・添付の source を出し、
@@ -566,17 +573,44 @@ def cmd_post(md_path=None, ledger_path=None, video_ledger_path=None, dry_run=Fal
 
 
 def post_states(graphql, rows):
-    """戻り値: [(row, status, sentAt)]"""
+    """戻り値: [(row, status, sentAt)]。引けなかった投稿は status を「取得失敗: …」にする（送信済みに数えない・無人実行で例外を出さない）"""
     states = []
     for row in rows:
-        post = fetch_post(graphql, row["postId"])
+        try:
+            post = fetch_post(graphql, row["postId"])
+        except Exception as e:   # BufferApiError・通信失敗など
+            states.append((row, "取得失敗: %s: %s" % (type(e).__name__, e), None))
+            continue
         states.append((row, post.get("status"), post.get("sentAt")))
     return states
 
 
+def _real_prune(out, dry_run=False):
+    """make-video.py の prune_all（消してよい動画すべて・D-0342）。返り値: 終了コード"""
+    mv = _load("make-video.py")
+    return mv.prune_all(out=out, dry_run=dry_run, source="post-video-to-buffer.py --cleanup")
+
+
 def cmd_cleanup(ledger_path=None, dry_run=False, wait=False, out=print, graphql=None, today=None,
-                sleep=time.sleep, remove=None, gone=None):
+                sleep=time.sleep, remove=None, gone=None, prune=None, rebuild=None):
+    real = not ledger_path or os.path.abspath(ledger_path) == os.path.abspath(LEDGER_PATH)
     ledger_path = ledger_path or LEDGER_PATH
+    result = _cleanup_videos(ledger_path, dry_run, wait, out, graphql, today, sleep, remove, gone)
+    if prune is None and rebuild is None and not real:
+        out("片付け（prune）と video-tmp の履歴の作り直しはしない（--ledger の検証用の台帳のため）")
+        return result
+    if (prune or _real_prune)(out, dry_run=dry_run) != 0:
+        result = 1
+    try:
+        if (rebuild or rebuild_history)(out, ledger_path=ledger_path, dry_run=dry_run) != 0:
+            result = 1
+    except _Stop as e:
+        out("  [NG] video-tmp の履歴の作り直し: %s" % e)
+        result = 1
+    return result
+
+
+def _cleanup_videos(ledger_path, dry_run, wait, out, graphql, today, sleep, remove, gone):
     rows = load_ledger(ledger_path)
     keys = []
     for row in rows:
@@ -639,6 +673,66 @@ def remove_video(key, out):
         out("git rm: %s" % name)
     commit_and_push([], "remove: %s" % name, out)
     git_dir_size_warning(out)
+
+
+ROOT_FILES = (".nojekyll", "README.md")   # 作り直した根のコミットに残すファイル（これ以外が残っていれば作り直さない）
+
+
+def git_dir_bytes():
+    total = 0
+    for base, _dirs, files in os.walk(os.path.join(VIDEO_TMP_DIR, ".git")):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(base, name))
+            except OSError:
+                pass
+    return total
+
+
+def rebuild_history(out, ledger_path=None, dry_run=False):
+    """(b) 台帳のすべての行に削除日があれば、video-tmp を ROOT_FILES だけの1本の根のコミットに作り直して強制 push し、
+    reflog expire と gc で .git を縮める（D-0342・強制 push はこのリポジトリだけ）。返り値: 0（作り直した・要らない）/ 1（止めた）。"""
+    rows = load_ledger(ledger_path or LEDGER_PATH)
+    undated = sorted({r["動画キー"] for r in rows if not r["削除日"]})
+    if undated:
+        out("video-tmp の履歴の作り直し: しない（削除日が空の動画がある: %s）" % "・".join(undated))
+        return 0
+    if not os.path.isdir(os.path.join(VIDEO_TMP_DIR, ".git")):
+        raise _Stop("video-tmp のクローンがありません: %s" % VIDEO_TMP_DIR)
+    branch = _git_ok(git("symbolic-ref", "--short", "HEAD"), "symbolic-ref").stdout.strip()
+    is_root = git("rev-list", "--count", "HEAD").stdout.strip() == "1"
+    if not is_root and not dry_run:
+        _git_ok(git("pull", "--ff-only"), "pull")
+    tracked =sorted(x for x in git("ls-files").stdout.splitlines() if x.strip())
+    if tracked != sorted(ROOT_FILES) or git("status", "--porcelain").stdout.strip():
+        out("video-tmp の履歴の作り直し: しない（追跡中のファイルが %s・作業ツリーの変更 %s。%s だけのときに作り直す）"
+            % (tracked, git("status", "--porcelain").stdout.strip() or "なし", "・".join(ROOT_FILES)))
+        return 1
+    head = git("rev-parse", "HEAD").stdout.strip()
+    upstream = git("rev-parse", "@{u}").stdout.strip()
+    if is_root and head == upstream:
+        out("video-tmp の履歴の作り直し: 要らない（既に1本の根のコミット %s で origin と同じ・.git %.1fMB）"
+            % (head[:7], git_dir_bytes() / 1e6))
+        return 0
+    before = git_dir_bytes()
+    commits = git("rev-list", "--count", "HEAD").stdout.strip()
+    if dry_run:
+        out("video-tmp の履歴の作り直し: 見込み（dry-run）。コミット %s本 → 1本・%s だけ・強制 push・reflog expire・gc（.git %.1fMB）"
+            % (commits, "・".join(ROOT_FILES), before / 1e6))
+        return 0
+    if not is_root:
+        day = dt.date.today().isoformat()
+        new = _git_ok(git("commit-tree", "HEAD^{tree}", "-m",
+                          "root: video-tmp を作り直し（%s・投稿済みの動画はすべて削除済み・D-0342）" % day), "commit-tree").stdout.strip()
+        _git_ok(git("update-ref", "refs/heads/%s" % branch, new, head), "update-ref")
+        out("video-tmp: 履歴を1本の根のコミット %s に作り直した（コミット %s本 → 1本）" % (new[:7], commits))
+    _git_ok(git("push", "--force", "origin", branch), "push --force")
+    out("video-tmp: 強制 push 完了（origin/%s）" % branch)
+    _git_ok(git("reflog", "expire", "--expire=now", "--all"), "reflog expire")
+    _git_ok(git("gc", "--prune=now", "--quiet"), "gc")
+    after = git_dir_bytes()
+    out("video-tmp の .git: %.1fMB → %.1fMB（reflog expire・gc）" % (before / 1e6, after / 1e6))
+    return 0
 
 
 # --- 状態の確認（読み取りだけ） ----------------------------------------------------

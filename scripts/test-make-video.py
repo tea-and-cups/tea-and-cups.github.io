@@ -31,8 +31,10 @@ r"""make-video.py の部品（site/scripts/video/）のテスト。本物のフ�
 使い方: python site/scripts/test-make-video.py
 終了コード: 全件合格で0、1件でも不合格で1
 """
+import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -48,6 +50,8 @@ from video.runtime import PROJECT_ROOT  # noqa: E402
 ROOT = Path(PROJECT_ROOT)
 LISTEN = ROOT / "output" / "videos" / "_listen-2026-10-28" / "tts" / "raw"
 VIDEO1 = ROOT / "output" / "videos" / "video-1"
+# 動画2の composition/compositions/film.html（2026-10-28 に書き出したもの）の sha256。片付け（D-0342）の前に控えた値
+V2_COMP_FILM_SHA256 = "73206335223a4344061bb2ee3427e378b7b90cdcf63fa7ee4867a5aaddc20c3d"
 OLD_LINE = {"r1_max_db": None}   # (a) の線（大きさを見ない）
 # 声の入力（candidates.md の B-1・A-1 の句に、句 A・B の残りを合わせた文全体）
 CASES = {"K_B-1": ("えらぶかぎは、場面、手入れ、好み。", 3.3), "K_A-2": ("えらぶ鍵は、ばめん、ていれ、このみ。", 3.7),
@@ -57,6 +61,7 @@ results = []
 
 
 def check(name, ok, detail=""):
+    ok = bool(ok)
     results.append(ok)
     print(("PASS " if ok else "FAIL ") + name + (f"  {detail}" if detail else ""))
 
@@ -78,6 +83,8 @@ def test_candidates():
     if s6.exists():
         y, *_ = voice.cut_tail(voice.trim(voice.load(s6)), voice.mora("このみは、いろがらをそろえるか、いろちがいにするか。") / voice.MIN_MORA_PER_S)
         check("S6 は線B で投稿済みの動画と同じ長さ（3.98秒）", abs(len(y) / voice.SR - 3.98) < 0.015, f"{len(y) / voice.SR:.3f}秒")
+    else:
+        print(f"SKIP S6: {s6} が無い（片付け（D-0342）で動画1の voice/ を消したあと）")
 
 
 def tone(sec, amp=0.5, hz=220):
@@ -423,16 +430,18 @@ def test_parts():
     keys = [k for k in hand if not k.startswith("qa_") and k != "_comment"]
     check("部品の形: 動画2の film.json は qa の表と注釈を除いて今と同じ（cues・字・写真の点・隠す字・区間の秒）",
           list(gen) == list(hand) and all(gen[k] == hand[k] for k in keys), [k for k in keys if gen[k] != hand[k]])
-    comp = (VIDEO2 / "composition" / "compositions" / "film.html").read_bytes()
-    check("部品の形: 作った film.html が今の composition の film.html とバイト単位で同じ",
-          film.render_film(gen).replace("\n", "\r\n").encode("utf-8") == comp)
+    # 比べる相手は動画2の composition の film.html（書き出したもの）。片付け（D-0342）で composition を消したため、消す前に控えた sha256 と比べる
+    comp_path = VIDEO2 / "composition" / "compositions" / "film.html"
+    comp_sha = hashlib.sha256(comp_path.read_bytes()).hexdigest() if comp_path.exists() else V2_COMP_FILM_SHA256
+    check("部品の形: 作った film.html が動画2の composition の film.html とバイト単位で同じ（sha256 73206335…0c3d）",
+          comp_sha == V2_COMP_FILM_SHA256
+          and hashlib.sha256(film.render_film(gen).replace("\n", "\r\n").encode("utf-8")).hexdigest() == V2_COMP_FILM_SHA256)
     check("部品の形: 動画2の部品は8つ（A〜H）で、最後はエンドカード", [s["letter"] for s in summary] == list("ABCDEFGH") and summary[-1]["scene"] == "endcard")
     check("区間の数の一般化: 動画1・2の film.json は、答えの区間が G・エンドカードが H・定数の区間が E〜H（案Aと同じ）",
           film.answer_letter(hand) == "G" and film.section_letters(hand)[-1] == "H" and film.const_letters(film.section_letters(hand)) == list("EFGH")
           and film.answer_letter(json.loads((VIDEO1 / "video-1.film.json").read_text(encoding="utf-8"))) == "G")
     # 動画1の composition（11:57 に組んだもの）は、そのあとの型の更新（14:10）の前の出力で、今の型の出力とは元から違う。比べる相手は、区間の数を一般化する前の
     # film.py・型で動画1の film.json を描いた出力の sha256（2026-10-28・reports/2026-10-28-15.md）
-    import hashlib
     v1 = film.render_film(json.loads((VIDEO1 / "video-1.film.json").read_text(encoding="utf-8"))).replace("\n", "\r\n").encode("utf-8")
     check("区間の数の一般化: 動画1の film.json から描いた film.html が、一般化の前の型の出力と同じ（sha256 29c112ea…29ba）",
           hashlib.sha256(v1).hexdigest() == "29c112ea396eb35514c78bad91f95fcdca2568ef307103d878c656cb526a29ba")
@@ -524,6 +533,15 @@ def load_mv():
     return mv
 
 
+def copy_ledger_12(dst):
+    """本物の data/video-posted.md の、動画1・2の行（と # の行）だけの写しを dst に書く。
+    テストは「投稿済みは動画1・2・次の番号は3」を前提にしている（動画4の投稿（2026-12-06）で本物の台帳に行が増え、写しのままでは番号がずれた）"""
+    keep = [ln for ln in (ROOT / "data" / "video-posted.md").read_text(encoding="utf-8").splitlines()
+            if not ln.startswith("動画") or ln.startswith(("動画1 |", "動画2 |"))]
+    keep = [ln for ln in keep if not re.match(r"^#\s*途中:\s*動画(?![12]\s)", ln)]
+    Path(dst).write_text("\n".join(keep) + "\n", encoding="utf-8")
+
+
 def quiet(fn, *a, **k):
     """標準出力を受けて (戻り値か SystemExit の文, 出力) を返す"""
     import contextlib
@@ -564,7 +582,7 @@ def test_fingerprint_and_test_mode():
     try:
         mv.VIDEOS, mv.PIN_LEDGER = tmp / "videos", tmp / "video-posted.md"
         mv.VIDEOS.mkdir()
-        shutil.copy2(ROOT / "data" / "video-posted.md", mv.PIN_LEDGER)   # 投稿済みは動画1・2
+        copy_ledger_12(mv.PIN_LEDGER)   # 投稿済みは動画1・2
         for n, names in ((1, ("video-1.film.json", "script.json", "video-1.build.json")),
                          (2, ("video-2.parts.json", "video-2.film.json", "script.json", "video-2.build.json", "work/timeline.json"))):
             for name in names:
@@ -834,7 +852,7 @@ def test_scene_count_and_new_parts():
     try:
         mv.VIDEOS, mv.PIN_LEDGER = tmp / "videos", tmp / "video-posted.md"
         mv.VIDEOS.mkdir()
-        shutil.copy2(ROOT / "data" / "video-posted.md", mv.PIN_LEDGER)
+        copy_ledger_12(mv.PIN_LEDGER)
         for n, names in ((1, ("video-1.film.json", "script.json", "video-1.build.json")),
                          (2, ("video-2.parts.json", "video-2.film.json", "script.json", "video-2.build.json", "work/timeline.json",
                               "prompts/img1.txt", "images/img1.png", "images/img2.png", "images/img3.png", "images/img4.png",
@@ -1009,7 +1027,7 @@ def test_side_clip():
     try:
         mv.VIDEOS, mv.PIN_LEDGER = tmp / "videos", tmp / "video-posted.md"
         mv.VIDEOS.mkdir()
-        shutil.copy2(ROOT / "data" / "video-posted.md", mv.PIN_LEDGER)
+        copy_ledger_12(mv.PIN_LEDGER)
         for n, nms in ((1, ("video-1.film.json", "script.json", "video-1.build.json")),
                        (2, ("video-2.parts.json", "video-2.film.json", "script.json", "video-2.build.json", "work/timeline.json"))):
             for nm in nms:
@@ -1181,6 +1199,168 @@ def test_external():
                 os.environ[k] = v
 
 
+def make_dummy_video(videos, n, slug, same_mp4=True):
+    """片付けのテスト用のダミーの動画 N 一式（制作側の全種類のファイル＋投稿用の md・mp4）。中身は小さな文字列"""
+    d = videos / f"video-{n}"
+    files = {"script.json": json.dumps({"slug": slug}), f"video-{n}.parts.json": "{}", f"video-{n}.build.json": json.dumps({"created_at": "2026-12-01T10:00:00", "runs": []}),
+             f"video-{n}.qa.json": "{}", "prompts/img1.txt": "p", "images/img1.png": "png", "images/gen.log": "log", "images/_first-try/img1.png": "old",
+             "work/img/img1.jpg": "jpg", "work/timeline.json": json.dumps({"duration": 40}), "work/narration.wav": "wav", "work/narration-pre.wav": "wav",
+             "work/asr/a.txt": "asr", "work/render.log": "log", f"work/video-{n}.raw.mp4": "raw", "composition/index.html": "<html>",
+             "composition/assets/narration.wav": "wav", "voice/raw/T_S1.wav": "wav", "voice/takes.tsv": "t", "qa/frames/f-0001.png": "f",
+             "qa/contact-sheet-0.5s.jpg": "c", "qa/frame-0s-cover.png": "c", "qa/endcard-alpha.json": "{}", f"video-{n}.mp4": "MP4-FINAL"}
+    for name, text in files.items():
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text, encoding="utf-8")
+    (videos / slug).mkdir(exist_ok=True)
+    (videos / slug / f"video-{n}.md").write_text(f"# 動画{n}\n", encoding="utf-8")
+    (videos / slug / f"video-{n}.mp4").write_text("MP4-FINAL" if same_mp4 else "MP4-OTHER", encoding="utf-8")
+    return d
+
+
+def test_prune_and_gate():
+    """片付け（D-0342）: prune の決め打ちの一覧・消してよい条件・dry-run・片付けの関所（自動で片付けて進む／片付けられなければ1行で止める）・
+    開始時チェックの【警告】・前後で似すぎ・指紋・画像生成の上限が変わらないこと。output/videos/・台帳・記録は一時フォルダ（本物は読むだけ）"""
+    import argparse
+    import datetime
+    import importlib.util
+    import shutil
+    import tempfile
+    mv = load_mv()
+    spec = importlib.util.spec_from_file_location("check_video_cleanup", os.path.join(SCRIPT_DIR, "check-video-cleanup.py"))
+    cvc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cvc)
+    tmp = Path(tempfile.mkdtemp(prefix="test-prune-"))
+    saved = mv.VIDEOS, mv.PIN_LEDGER, mv.BUFFER_LEDGER, mv.CLEANUP_LOG, mv.run_buffer_cleanup, mv.history_lines
+    try:
+        mv.VIDEOS, mv.PIN_LEDGER, mv.BUFFER_LEDGER, mv.CLEANUP_LOG = tmp / "videos", tmp / "video-posted.md", tmp / "buffer.tsv", tmp / "cleanup-log.md"
+        mv.history_lines = lambda rt: ["clean-history（テストでは本物の履歴を触らない）"]
+        mv.VIDEOS.mkdir()
+        copy_ledger_12(mv.PIN_LEDGER)
+        if (VIDEO2 / "video-2.parts.json").exists():
+            for n, names in ((1, ("video-1.film.json", "script.json", "video-1.build.json")),
+                             (2, ("video-2.parts.json", "video-2.film.json", "script.json", "video-2.build.json", "work/timeline.json"))):
+                for name in names:
+                    (mv.VIDEOS / f"video-{n}" / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ROOT / "output" / "videos" / f"video-{n}" / name, mv.VIDEOS / f"video-{n}" / name)
+        slug5, slug6, slug7 = "dummy-slug-five", "dummy-slug-six", "dummy-slug-seven"
+        d5 = make_dummy_video(mv.VIDEOS, 5, slug5)
+        with mv.PIN_LEDGER.open("a", encoding="utf-8") as f:
+            f.write(f"動画5 | {slug5} | 作成済み | 公開可 2026-12-01 | 2026-12-01 | x | 1\n")
+        header = "動画キー\tservice\tpostId\t投稿日時\t公開URL\t削除日\n"
+
+        def buffer(rows):
+            mv.BUFFER_LEDGER.write_text(header + "".join("\t".join(r) + "\n" for r in rows), encoding="utf-8")
+        k5 = f"{slug5}-video-5"
+
+        # 1. 決め打ちの一覧
+        targets, notes = mv.prune_plan(d5)
+        names = sorted(p.relative_to(d5).as_posix() for p in targets)
+        check("prune: 消すのは composition・voice・qa/frames・images/_first-try・work の img と timeline.json 以外・<slug> 側と同じ制作側の mp4",
+              names == sorted(["composition", "voice", "qa/frames", "images/_first-try", "work/asr", "work/narration-pre.wav", "work/narration.wav",
+                               "work/render.log", "work/video-5.raw.mp4", "video-5.mp4"]) and notes == [], names)
+        d6 = make_dummy_video(mv.VIDEOS, 6, slug6, same_mp4=False)
+        t6, n6 = mv.prune_plan(d6)
+        check("prune: 制作側の mp4 は <slug> 側と sha256 が違えば残す（理由を出す）",
+              d6 / "video-6.mp4" not in t6 and any("sha256 が違う" in x for x in n6), n6)
+        saved_keep = mv.KEEP_PRODUCTION_MP4
+        mv.KEEP_PRODUCTION_MP4 = True
+        check("prune: KEEP_PRODUCTION_MP4 で制作側の mp4 も残せる（完成版を2本にする切り替え）", d5 / "video-5.mp4" not in mv.prune_plan(d5)[0])
+        mv.KEEP_PRODUCTION_MP4 = saved_keep
+
+        # 2. 消してよい条件
+        ledger = mv.posted_ledger()
+        buffer([])
+        st0 = mv.prune_state(d5, 5, ledger, mv.buffer_rows())
+        buffer([[k5, "twitter", "A", "t", "u", "2026-12-01"]])
+        st1 = mv.prune_state(d5, 5, ledger, mv.buffer_rows())
+        buffer([[k5, "twitter", "A", "t", "u", "2026-12-01"], [k5, "threads", "B", "t", "u", ""]])
+        st2 = mv.prune_state(d5, 5, ledger, mv.buffer_rows())
+        buffer([[k5, "twitter", "A", "t", "u", "2026-12-01"], [k5, "threads", "B", "t", "u", "2026-12-01"]])
+        st3 = mv.prune_state(d5, 5, ledger, mv.buffer_rows())
+        mv.set_mode(d6, "dropped")
+        st6 = mv.prune_state(d6, 6, ledger, mv.buffer_rows())
+        d7 = make_dummy_video(mv.VIDEOS, 7, slug7)
+        st7 = mv.prune_state(d7, 7, ledger, mv.buffer_rows())
+        check("条件: Buffer の行が無い・片方だけ → blocked、削除日が空 → cleanup、両方に削除日 → ok、見送り → ok、制作中 → wip",
+              [st0[0], st1[0], st2[0], st3[0], st6[0], st7[0]] == ["blocked", "blocked", "cleanup", "ok", "ok", "wip"],
+              [st0, st1, st2, st3, st6, st7])
+        check("対象: 台帳に載っている・見送りの動画だけ（制作中の動画7は入らない）",
+              [n for n, _ in mv.cleanup_targets()] == [1, 2, 5, 6], [n for n, _ in mv.cleanup_targets()])
+
+        # 3. dry-run は消さない・本番は決め打ちの一覧だけ消す・前後で似すぎ・指紋・画像生成の上限の数え方が同じ
+        before_files = sorted(p.relative_to(d5).as_posix() for p in d5.rglob("*") if p.is_file())
+        rec = mv.prune_one(d5, dry_run=True)
+        check("dry-run: 何も消さない（消す見込みの一覧は出す）",
+              sorted(p.relative_to(d5).as_posix() for p in d5.rglob("*") if p.is_file()) == before_files and len(rec["removed"]) == 10)
+        at = datetime.datetime(2026, 12, 6, 12, 0)
+        inv0 = mv.invariants(at)
+        out = []
+        rc = mv.prune_all(out=out.append, source="テスト", rt=None)
+        inv1 = mv.invariants(at)
+        left = sorted(p.relative_to(d5).as_posix() for p in d5.rglob("*") if p.is_file())
+        check("prune --all: 動画5（削除日あり）と動画6（見送り）を片付け、制作中の動画7は触らない",
+              rc == 0 and not mv.prune_plan(d5)[0] and not mv.prune_plan(d6)[0] and mv.prune_plan(d7)[0], out)
+        check("prune: 残すもの（script・parts・build・qa の json・prompts・images の png と gen.log・work/img・timeline.json・一覧・カバー・投稿用の md と mp4）",
+              left == sorted(["script.json", "video-5.parts.json", "video-5.build.json", "video-5.qa.json", "prompts/img1.txt", "images/img1.png",
+                              "images/gen.log", "work/img/img1.jpg", "work/timeline.json", "qa/contact-sheet-0.5s.jpg", "qa/frame-0s-cover.png",
+                              "qa/endcard-alpha.json"])
+              and (mv.VIDEOS / slug5 / "video-5.md").exists() and (mv.VIDEOS / slug5 / "video-5.mp4").exists(), left)
+        check("prune: 前後で似すぎの比べる相手・指紋・画像生成の上限の行が同じ（INVARIANTS_SAME）",
+              inv0 == inv1 and any("INVARIANTS_SAME" in x for x in out), [k for k in inv0 if inv0[k] != inv1.get(k)])
+        check("prune: build.json に片付けの記録（pruned）・reports の記録に1回分",
+              json.loads((d5 / "video-5.build.json").read_text(encoding="utf-8")).get("pruned")
+              and "片付けた 動画5" in mv.CLEANUP_LOG.read_text(encoding="utf-8"))
+        st = mv.cmd_prune(argparse.Namespace(video="video-7", all=False, dry_run=False), None)
+        check("prune video-N: 制作中の動画は拒否（終了コード1・消さない）", st == 1 and mv.prune_plan(d7)[0])
+
+        # 4. 片付けの関所（next の最初）
+        d5b = make_dummy_video(mv.VIDEOS, 5, slug5)   # 片付けていない状態に戻す
+        calls = []
+
+        def fake_cleanup_ok(out):
+            calls.append("ok")
+            out("（ダミー）送信済みを確かめ、404 を確かめて削除日を書いた")
+            rows = [[k5, s, p, "t", "u", "2026-12-06"] for s, p in (("twitter", "A"), ("threads", "B"))]
+            buffer(rows)
+            return 0
+        buffer([[k5, "twitter", "A", "t", "u", ""], [k5, "threads", "B", "t", "u", ""]])
+        mv.run_buffer_cleanup = fake_cleanup_ok
+        rc, out = quiet(mv.cmd_next, argparse.Namespace(create=None, test=False, images_from=None, date="2026-12-06"))
+        check("関所: 削除日が空でも、送信を確かめられれば（--cleanup に当たる処理）自動で片付けて次へ進む",
+              rc == 0 and calls == ["ok"] and not mv.prune_plan(d5b)[0] and "拒否" not in out
+              and ("NEXT_SLUG" in out or "VIDEO_NO_CANDIDATES" in out), out[-600:])
+
+        make_dummy_video(mv.VIDEOS, 5, slug5)
+        buffer([[k5, "twitter", "A", "t", "u", ""], [k5, "threads", "B", "t", "u", ""]])
+        mv.run_buffer_cleanup = lambda out: (out("（ダミー）postId=A status=sending → 消さない"), 0)[1]
+        n_dirs = sorted(p.name for p in mv.VIDEOS.iterdir())
+        rc, out = quiet(mv.cmd_next, argparse.Namespace(create=None, test=False, images_from=None, date="2026-12-06"))
+        refuse = [ln for ln in out.splitlines() if ln.startswith("拒否")]
+        check("関所: 送信を確かめられない（削除日が空のまま）なら、拒否の1行（動画と理由）と終了コード1で止まり、片付けない",
+              rc == 1 and len(refuse) == 1 and "動画5" in refuse[0] and "削除日が空" in refuse[0] and mv.prune_plan(d5b)[0], out[-600:])
+        posted_slug = next(iter(sorted(mv.advance_pin().published_posts())))
+        rc, out = quiet(mv.cmd_next, argparse.Namespace(create=posted_slug, test=False, images_from=None, date=None))
+        check("関所: --create も同じく止まり、何も作らない", rc == 1 and sorted(p.name for p in mv.VIDEOS.iterdir()) == n_dirs
+              and sum(ln.startswith("拒否") for ln in out.splitlines()) == 1, out[-400:])
+        check("関所: 止めた回も reports の記録に残す（止めた 動画5）", "止めた 動画5" in mv.CLEANUP_LOG.read_text(encoding="utf-8"))
+
+        # 5. 開始時チェック: 台帳に載ってから2日以内は件数と理由、過ぎたら【警告】
+        items3 = mv.cleanup_pending(datetime.date(2026, 12, 3))
+        items4 = mv.cleanup_pending(datetime.date(2026, 12, 4))
+        l3, l4 = cvc.report_lines(items3, mv.CLEANUP_WARN_DAYS), cvc.report_lines(items4, mv.CLEANUP_WARN_DAYS)
+        check("開始時チェック: 台帳 12-01 の動画5は 12-03（2日）なら件数と理由だけ、12-04（3日）で【警告】",
+              l3[0].startswith("VIDEO_CLEANUP_PENDING 片付け待ちの動画 1件") and not any("【警告】" in x for x in l3)
+              and any(x.startswith("【警告】動画5") and "削除日が空" in x for x in l4), (l3, l4))
+        buffer([[k5, "twitter", "A", "t", "u", "2026-12-06"], [k5, "threads", "B", "t", "u", "2026-12-06"]])
+        mv.run_buffer_cleanup = lambda out: (_ for _ in ()).throw(AssertionError("削除日があるのに --cleanup を呼んだ"))
+        rc, out = quiet(mv.cmd_next, argparse.Namespace(create=None, test=False, images_from=None, date="2026-12-06"))
+        check("関所: 削除日があれば --cleanup を呼ばずに片付けて進み、開始時チェックは何も出さない",
+              rc == 0 and not mv.prune_plan(d5b)[0] and cvc.report_lines(mv.cleanup_pending(datetime.date(2026, 12, 20)), 2) == [], out[-400:])
+    finally:
+        mv.VIDEOS, mv.PIN_LEDGER, mv.BUFFER_LEDGER, mv.CLEANUP_LOG, mv.run_buffer_cleanup, mv.history_lines = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def argparse_ns(**k):
     import argparse
     return argparse.Namespace(**k)
@@ -1189,6 +1369,7 @@ def argparse_ns(**k):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    test_prune_and_gate()
     test_fingerprint_and_test_mode()
     test_scene_count_and_new_parts()
     test_side_clip()

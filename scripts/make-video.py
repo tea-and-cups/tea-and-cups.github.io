@@ -60,8 +60,22 @@ r"""動画を作る（本運用の入口・D-0300）。部品は site/scripts/vi
                                    render: 全編の書き出し（所要と履歴の増加量を記録）／finalize: faststart だけ／qa: video-N.qa.json
   status <動画>                     作成からの経過・段ごとの成果物・sha256・qa の合否・台帳（Pinterest・Buffer）・書き出しの履歴を、読み取りだけで出す
   clean-history [--keep 1]          書き出しの履歴（実行環境の home の history の下の UUID 形のフォルダ）を、新しい keep 件を残して消す
+  prune video-N | --all [--dry-run]  投稿済み・見送りの動画の要らないファイルを消す（D-0342）。消すのは決め打ちの一覧だけ（PRUNE_DIRS・WORK_KEEP の外の work/・
+                                   <slug> 側と sha256 が同じ制作側の mp4）。消してよいのは、Pinterest の台帳（data/video-posted.md）に行があり、
+                                   Buffer の台帳（data/video-buffer-posted.tsv）の BUFFER_SERVICES の全行に削除日がある動画と、見送り（mode=dropped）の動画。
+                                   消したあと clean-history（keep 1）を呼び、似すぎの比べる相手・指紋・画像生成の上限の数え方が前後で同じかを照らす（違えば終了コード1）。
+                                   結果は reports/video-cleanup-log.md に書く（--dry-run は書かない）
+  remove-trial <_名前|video-N/qa/フォルダ>… [--dry-run]
+                                   試作・調査のフォルダ（output/videos/_… か、動画の qa/ の下の試しのフォルダ）を消す。data/video-runtime.json・
+                                   rules/video-production.md・_trial-2026-10/review/critique.md・site/scripts の .py が名前を参照していれば残す。
+                                   _trial-2026-10 は消さない。output/ はフックが rm を止める（L058）ので、試作の片付けはこの操作で行う
 
-終了コード: 0 正常 / 1 段の失敗・検査の NG・qa の不合格 / 2 実行環境の照合が RUNTIME_OK でない・引数の誤り
+片付けの関所（D-0342）: next（--create も）の最初に、台帳に載っている・見送りの動画で片付けていないものを自動で処理する
+  （video-tmp の削除日が空なら post-video-to-buffer.py --cleanup に当たる処理 → prune）。自動で片付けられないもの
+  （Buffer の送信が台帳に無い・送信を確かめられない・削除や push に失敗）が残れば、「拒否: 片付け待ち …」の1行と終了コード1で止まる。
+  片付け待ちの件数と理由は、開始時チェック（check-video-cleanup.py）が出す（台帳に載ってから CLEANUP_WARN_DAYS 日を過ぎたら【警告】）
+
+終了コード: 0 正常 / 1 段の失敗・検査の NG・qa の不合格・片付け待ちで止めた / 2 実行環境の照合が RUNTIME_OK でない・引数の誤り
 """
 
 import argparse
@@ -70,6 +84,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -268,6 +283,12 @@ def copy_images(src, d):
 
 
 def cmd_next(args):
+    blocked = cleanup_gate()
+    if blocked:
+        print(f"拒否: 片付け待ちの動画が {len(blocked)}件あるため次の動画に進まない（"
+              + "・".join(f"動画{n}: {why}" for n, why in blocked)
+              + "）。記録は reports/video-cleanup-log.md・直し方は rules/video-production.md 1節")
+        return 1
     adv = advance_pin()
     if args.date:
         try:
@@ -498,6 +519,10 @@ def cmd_film(args, rt=None):
         print(f"{parts.parts_path(d).name} が無い（output/videos/{d.name}/）")
         return 1
     n = number(d)
+    if comp and not (d / "work" / "narration.wav").exists():
+        print(f"拒否: output/videos/{d.name}/work/narration.wav が無い（片付け済みの動画は声を消してある・D-0342）。"
+              "--comp・--peaks は声のある動画（制作中の動画）で組む")
+        return 1
     if not args.out and n < parts.PARTS_FROM:
         print(f"拒否: 動画{n}は案Aの作りのまま（parts.json から film.json を作り直さない・PARTS_FROM {parts.PARTS_FROM}）。見比べるときは --out DIR")
         return 1
@@ -774,6 +799,10 @@ def cmd_status(args, rt):
     if blog.get("images_from"):
         f = blog["images_from"]
         print(f"  写真: {f['video']} から写した {len(f['files'])}ファイル（{f['at']}・画像生成は0回）")
+    if blog.get("pruned"):
+        last_prune = blog["pruned"][-1]
+        print(f"  片付け済み（D-0342）: {last_prune['at']}・消した {len(last_prune['removed'])}件（{last_prune['freed_bytes']:,}B）。"
+              "composition・声・書き出しの途中のファイルは無い（下の「無し」はそのため）")
     from video import images
     print("  " + images.budget(d, VIDEOS, 0)[1][0])
 
@@ -803,8 +832,11 @@ def cmd_status(args, rt):
          + (f"・moov が先 {f['moov_before_mdat']}・中身が元と同じ {f['streams_same_as_raw']}" if f else ""))
     if p["qa"].exists():
         q = json.loads(p["qa"].read_text(encoding="utf-8"))
-        cur = runtime_sha(p["final"])
-        line("qa", f"{p['qa'].name} 合格 {q['passed']}・gate {q['gate']}・mp4 と一致 {q['mp4_sha256'] == cur}")
+        cur, which = runtime_sha(p["final"]), p["final"].name
+        twin = posted_mp4(d)
+        if cur is None and twin is not None and twin.exists():   # 片付けで制作側の mp4 を消した動画は、<slug> 側（投稿した現物）と比べる
+            cur, which = runtime_sha(twin), rel(twin)
+        line("qa", f"{p['qa'].name} 合格 {q['passed']}・gate {q['gate']}・mp4（{which}）と一致 {q['mp4_sha256'] == cur}")
     else:
         line("qa", f"{p['qa'].name} 無し")
     if data:
@@ -903,6 +935,414 @@ def cmd_snapshot(args, rt):
     return 0 if rc == 0 else 1
 
 
+# ---- 片付け（prune・片付けの関所・D-0342）
+
+PRUNE_DIRS = ("composition", "voice", "qa/frames", "images/_first-try")   # 丸ごと消す（動画フォルダからの相対・決め打ち）
+WORK_KEEP = ("img", "timeline.json")   # work/ の中で残すもの（それ以外の work/ の中身は消す）。timeline.json は status・film --parts・テストが読む
+KEEP_PRODUCTION_MP4 = False   # 完成版を残す本数: False＝<slug> 側の1本だけ（制作側は sha256 が同じときだけ消す）。Sho が2本残すと決めたら True
+BUFFER_SERVICES = ("twitter", "threads")   # 消してよい条件で削除日を見るチャンネル（X・Threads）
+CLEANUP_WARN_DAYS = 2   # 台帳に載ってからこの日数を過ぎても片付いていなければ、開始時チェックが【警告】を出す
+CLEANUP_LOG = ROOT / "reports" / "video-cleanup-log.md"
+CLEANUP_LOG_HEAD = ("# video-cleanup-log.md — 動画の片付けの記録（D-0342）\n\n"
+                    "make-video.py（prune・next の最初の片付けの関所）と post-video-to-buffer.py --cleanup が追記する。手で編集しない。\n"
+                    "何もしなかった回は書かない。新しい記録が下。\n")
+
+
+def tree_bytes(p):
+    p = Path(p)
+    if p.is_file():
+        return p.stat().st_size
+    total = 0
+    for base, _dirs, files in os.walk(p):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(base, f))
+            except OSError:
+                pass
+    return total
+
+
+def mb(b):
+    return f"{b / 1e6:.1f}MB"
+
+
+def posted_ledger():
+    """Pinterest の台帳の行: {N: {"slug", "date"（作成日＝投稿日）}}"""
+    out = {}
+    if PIN_LEDGER.exists():
+        for line in PIN_LEDGER.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.split("|")]
+            m = re.match(r"^動画(\d+)$", cells[0]) if len(cells) >= 5 else None
+            if m:
+                out[int(m.group(1))] = {"slug": cells[1], "date": cells[4]}
+    return out
+
+
+def buffer_rows():
+    """Buffer の台帳（data/video-buffer-posted.tsv）の行。書くのは post-video-to-buffer.py だけ（ここは読むだけ）"""
+    if not BUFFER_LEDGER.exists():
+        return []
+    lines = [x for x in BUFFER_LEDGER.read_text(encoding="utf-8").splitlines() if x.strip()]
+    if not lines:
+        return []
+    head = lines[0].split("\t")
+    rows = []
+    for ln in lines[1:]:
+        cells = ln.split("\t")
+        rows.append(dict(zip(head, cells + [""] * (len(head) - len(cells)))))
+    return rows
+
+
+def posted_mp4(d):
+    """投稿用の mp4（output/videos/<slug>/video-N.mp4）。slug が分からなければ None"""
+    slug = slug_of(d)
+    return VIDEOS / slug / f"video-{number(d)}.mp4" if slug else None
+
+
+def prune_plan(d):
+    """消すもの（決め打ちの一覧で、今ある分）と、残す理由。返り値: ([パス], [理由の文])"""
+    targets, notes = [], []
+    for sub in PRUNE_DIRS:
+        if (d / sub).exists():
+            targets.append(d / sub)
+    work = d / "work"
+    if work.is_dir():
+        targets += [p for p in sorted(work.iterdir()) if p.name not in WORK_KEEP]
+    final = d / f"video-{number(d)}.mp4"
+    if final.exists():
+        twin = posted_mp4(d)
+        if KEEP_PRODUCTION_MP4:
+            notes.append(f"{final.name} は残す（KEEP_PRODUCTION_MP4）")
+        elif twin is None or not twin.exists():
+            notes.append(f"{final.name} は残す（投稿用の mp4 {rel(twin) if twin else '（slug 不明）'} が無い）")
+        elif runtime_sha(final) != runtime_sha(twin):
+            notes.append(f"{final.name} は残す（投稿用の {rel(twin)} と sha256 が違う）")
+        else:
+            targets.append(final)
+    return targets, notes
+
+
+def prune_state(d, n, ledger, rows):
+    """消してよいか。返り値: (状態, 理由)。状態は ok（消してよい）・cleanup（video-tmp の削除日が空。--cleanup で送信を確かめれば消せる）・
+    blocked（自動では消せない）・wip（制作中・対象外）"""
+    if n in ledger:
+        key = f"{ledger[n]['slug']}-video-{n}"
+        mine = [r for r in rows if r.get("動画キー") == key]
+        missing = [s for s in BUFFER_SERVICES if s not in {r.get("service") for r in mine}]
+        if missing:
+            return "blocked", f"Buffer（{'・'.join(missing)}）への送信が data/video-buffer-posted.tsv に無い（post-video-to-buffer.py が先）"
+        undated = [s for s in BUFFER_SERVICES if any(r.get("service") == s and not r.get("削除日") for r in mine)]
+        if undated:
+            return "cleanup", f"video-tmp の削除日が空（{'・'.join(undated)}）"
+        return "ok", "投稿済み・video-tmp の削除日あり"
+    if mode_of(d) == "dropped":
+        return "ok", "見送り（投稿しない）"
+    return "wip", "制作中（台帳に無い・見送りでない）"
+
+
+def cleanup_targets():
+    """片付けの対象の動画（Pinterest の台帳に行がある・見送り）の (N, フォルダ)。制作中は入らない"""
+    ledger = posted_ledger()
+    out = []
+    for p in VIDEOS.glob("video-*"):
+        m = re.match(r"^video-(\d+)$", p.name)
+        if p.is_dir() and m and (int(m.group(1)) in ledger or mode_of(p) == "dropped"):
+            out.append((int(m.group(1)), p))
+    return sorted(out)
+
+
+def kept_lines(d):
+    """片付けたあとに残っているもの（動画フォルダの一段目と、投稿用の md・mp4）"""
+    out = []
+    for p in sorted(d.iterdir()):
+        if p.is_dir():
+            files = [f for f in p.rglob("*") if f.is_file()]
+            out.append(f"{p.name}/（{len(files)}ファイル・{mb(tree_bytes(p))}）")
+        else:
+            out.append(f"{p.name}（{mb(p.stat().st_size)}）")
+    md, twin = video_md(d), posted_mp4(d)
+    for f in (md, twin):
+        if f is not None and f.exists():
+            out.append(f"{rel(f)}（{mb(f.stat().st_size)}）")
+    return out
+
+
+def prune_one(d, dry_run=False):
+    """1本を片付ける。返り値: 記録（消したもの・残す理由・前後の容量・失敗）"""
+    n = number(d)
+    targets, notes = prune_plan(d)
+    before = tree_bytes(d)
+    removed, errors = [], []
+    base = d.resolve()
+    for p in targets:
+        if base not in p.resolve().parents:
+            raise SystemExit(f"消す対象が動画フォルダの外: {p}")
+        size, name = tree_bytes(p), p.relative_to(d).as_posix() + ("/" if p.is_dir() else "")
+        if not dry_run:
+            try:
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+            except OSError as e:
+                errors.append(f"{name}: {e}")
+                continue
+        removed.append((name, size))
+    after = before - sum(s for _, s in removed) if dry_run else tree_bytes(d)
+    rec = {"n": n, "video": d.name, "removed": removed, "notes": notes, "errors": errors, "before": before, "after": after}
+    if not dry_run and removed:
+        log = load_log(d)
+        log.setdefault("pruned", []).append({"at": now(), "removed": [x for x, _ in removed], "freed_bytes": before - after})
+        save_log(d, log)
+    rec["kept"] = kept_lines(d)
+    return rec
+
+
+def prune_lines(rec, dry_run=False):
+    head = "PRUNE_DRY_RUN" if dry_run else "PRUNED"
+    out = [f"{head} 動画{rec['n']}（output/videos/{rec['video']}/）: {mb(rec['before'])} → {mb(rec['after'])}"
+           f"（{'消す見込み' if dry_run else '消した'} {len(rec['removed'])}件・{mb(rec['before'] - rec['after'])}）"]
+    out += [f"  {'消す' if dry_run else '消した'} {name}（{mb(size)}）" for name, size in rec["removed"]]
+    out += [f"  残す理由 {x}" for x in rec["notes"]]
+    out += [f"  【エラー】消せなかった {x}" for x in rec["errors"]]
+    if not dry_run:
+        out += [f"  残した {x}" for x in rec["kept"]]
+    return out
+
+
+def invariants(at):
+    """片付けの前後で変わってはいけない結果: 動画ごとの似すぎの比べる相手・指紋（判定する側・比べる相手の両方）・画像生成の上限の行（基準 at）"""
+    from video import images
+    out = {"下書きの比べる相手": similar_targets(None)}
+    for p in sorted(VIDEOS.glob("video-*")):
+        m = re.match(r"^video-(\d+)$", p.name)
+        if not (p.is_dir() and m):
+            continue
+        row = {"similar_targets": similar_targets(int(m.group(1))), "budget": images.budget(p, VIDEOS, 0, at)[1]}
+        for key, prefer in (("fingerprint_of", False), ("fingerprint_of(prefer_parts)", True)):
+            try:
+                row[key] = fingerprint_of(p, prefer)
+            except Exception as e:   # 片付けの前から指紋を作れない動画は、前後で同じ例外になるかを見る
+                row[key] = f"例外 {type(e).__name__}: {e}"
+        out[p.name] = row
+    return out
+
+
+def write_cleanup_log(source, lines):
+    """reports/video-cleanup-log.md に1回分を追記する（何もしなかった回は呼ばない）"""
+    CLEANUP_LOG.parent.mkdir(parents=True, exist_ok=True)
+    head = "" if CLEANUP_LOG.exists() else CLEANUP_LOG_HEAD
+    with CLEANUP_LOG.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(head + f"\n## {now().replace('T', ' ')} {source}\n" + "".join(f"- {x}\n" for x in lines))
+
+
+def history_lines(rt):
+    """clean-history（keep 1）。失敗しても片付けは止めない（行に出す）"""
+    from video import render
+    try:
+        rec = render.clean_history(rt or runtime.Runtime(), keep=1)
+    except (OSError, SystemExit, KeyError, ValueError) as e:
+        return [f"【エラー】clean-history に失敗: {e}"]
+    return [f"clean-history: 書き出しの履歴 {rec['before']['bytes']:,}B → {rec['after']['bytes']:,}B（{len(rec['removed'])}件消した・残した {rec['kept']}）"]
+
+
+def prune_all(out=print, dry_run=False, source="make-video.py prune --all", rt=None, only=None):
+    """消してよい動画（prune_state が ok）をすべて片付け、clean-history を呼び、前後の結果を照らして記録する。
+    only（N の集合）を渡すとその動画だけ。返り値: 終了コード（消せなかった・前後で結果が変わったなら1）"""
+    ledger, rows = posted_ledger(), buffer_rows()
+    at = datetime.datetime.now()
+    inv0 = None if dry_run else invariants(at)
+    size0 = tree_bytes(VIDEOS)
+    rc, log, did = 0, [], False
+    for n, d in cleanup_targets():
+        if only is not None and n not in only:
+            continue
+        state, why = prune_state(d, n, ledger, rows)
+        if not prune_plan(d)[0] and state != "wip":
+            out(f"SKIP 動画{n}: 片付け済み（消すものが無い）")
+            continue
+        if state != "ok":
+            out(f"SKIP 動画{n}: {why}（片付けない）")
+            log.append(f"片付けない 動画{n}: {why}")
+            continue
+        rec = prune_one(d, dry_run)
+        did = did or bool(rec["removed"])
+        for ln in prune_lines(rec, dry_run):
+            out(ln)
+        log.append(f"片付けた 動画{n}（{why}）: {mb(rec['before'])} → {mb(rec['after'])}・消した "
+                   + ("・".join(name for name, _ in rec["removed"]) or "なし")
+                   + (f"・残す理由 {'／'.join(rec['notes'])}" if rec["notes"] else ""))
+        if rec["errors"]:
+            rc = 1
+            log.append(f"【エラー】動画{n} で消せなかった: {'／'.join(rec['errors'])}")
+    if dry_run:
+        out(f"output/videos: {mb(size0)}（dry-run・何も消していない）")
+        return rc
+    for ln in history_lines(rt):
+        out(ln)
+        log.append(ln)
+    same = invariants(at) == inv0
+    msg = ("INVARIANTS_SAME 似すぎの比べる相手・指紋・画像生成の上限の数え方は片付けの前後で同じ" if same else
+           "【警告】INVARIANTS_CHANGED 片付けの前後で、似すぎの比べる相手・指紋・画像生成の上限の数え方のどれかが変わった（消してはいけないものを消した）")
+    out(msg)
+    size1 = tree_bytes(VIDEOS)
+    out(f"output/videos: {mb(size0)} → {mb(size1)}（{mb(size0 - size1)} 減）")
+    if did or log and any(x.startswith(("片付けない", "【エラー】")) for x in log):
+        write_cleanup_log(source, log + [msg, f"output/videos: {mb(size0)} → {mb(size1)}"])
+    return rc if same else 1
+
+
+def run_buffer_cleanup(out):
+    """video-tmp の削除日が空の動画について、post-video-to-buffer.py --cleanup に当たる処理（送信の確認 → git rm・push → 404 → 削除日）。
+    片付け（prune）はこの関数の呼び手（cleanup_gate）が行うので、ここでは渡さない。返り値: 終了コード。テストは差し替える"""
+    spec = importlib.util.spec_from_file_location("post_video_to_buffer_gate", os.path.join(SCRIPT_DIR, "post-video-to-buffer.py"))
+    pvb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pvb)
+    try:
+        return pvb.cmd_cleanup(out=out, prune=lambda out, dry_run=False: 0)
+    except Exception as e:   # 無人実行でも止まった理由を残す（例外で next ごと落とさない）
+        out(f"【エラー】--cleanup に当たる処理が例外で止まった: {type(e).__name__}: {e}")
+        return 1
+
+
+def cleanup_gate(out=print, rt=None):
+    """next・--create の最初（D-0342）。台帳に載っている・見送りの動画のうち片付けていないものを自動で処理する。
+    返り値: 自動では片付けられなかった [(N, 理由)]（空なら次へ進んでよい）"""
+    pending = [(n, d) for n, d in cleanup_targets() if prune_plan(d)[0]]
+    if not pending:
+        return []
+    ledger = posted_ledger()
+    log = [f"片付け待ち {len(pending)}件: " + "・".join(f"動画{n}" for n, _ in pending)]
+    out(f"CLEANUP_GATE 片付け待ち {len(pending)}件（{'・'.join(f'動画{n}' for n, _ in pending)}）を自動で処理する")
+    if any(prune_state(d, n, ledger, buffer_rows())[0] == "cleanup" for n, d in pending):
+        lines = []
+        rc = run_buffer_cleanup(lines.append)
+        for ln in lines:
+            out(f"  {ln}")
+        log += [f"--cleanup に当たる処理（終了コード {rc}）: {ln}" for ln in lines]
+    rows = buffer_rows()
+    blocked, did = [], False
+    for n, d in pending:
+        state, why = prune_state(d, n, ledger, rows)
+        if state != "ok":
+            if state == "cleanup":
+                why += "。送信済み（sent）を確かめられない・git rm や push に失敗・404 を確かめられない、のどれか（上の出力）"
+            blocked.append((n, why))
+            continue
+        try:
+            rec = prune_one(d)
+        except (OSError, SystemExit) as e:
+            blocked.append((n, f"片付けに失敗: {e}"))
+            continue
+        did = did or bool(rec["removed"])
+        for ln in prune_lines(rec):
+            out(f"  {ln}")
+        log.append(f"片付けた 動画{n}（{why}）: {mb(rec['before'])} → {mb(rec['after'])}・消した "
+                   + ("・".join(name for name, _ in rec["removed"]) or "なし"))
+        if rec["errors"] or prune_plan(d)[0]:
+            blocked.append((n, "片付けに失敗（消せなかった: " + ("／".join(rec["errors"]) or "残っている") + "）"))
+    if did:
+        for ln in history_lines(rt):
+            out(f"  {ln}")
+            log.append(ln)
+    log += [f"止めた 動画{n}: {why}" for n, why in blocked] or ["止めていない（すべて片付けて次へ進んだ）"]
+    write_cleanup_log("next の最初の片付けの関所（make-video.py）", log)
+    return blocked
+
+
+def cleanup_pending(today):
+    """開始時チェック用（読むだけ・通信しない）。片付けていない動画ごとに {n, reason, auto, since, days, overdue}"""
+    ledger, rows = posted_ledger(), buffer_rows()
+    out = []
+    for n, d in cleanup_targets():
+        if not prune_plan(d)[0]:
+            continue
+        state, why = prune_state(d, n, ledger, rows)
+        since = ledger[n]["date"] if n in ledger else next(
+            (x["at"][:10] for x in reversed(load_log(d).get("mode_log", [])) if x.get("mode") == "dropped"), None)
+        try:
+            days = (today - datetime.date.fromisoformat(since)).days
+        except (TypeError, ValueError):
+            days = None
+        auto = {"ok": "next が自動で片付ける（prune がまだ）",
+                "cleanup": "Buffer の送信（sent）を確かめられれば next が自動で片付ける（確かめられなければ next は止まる）"}.get(state)
+        out.append({"n": n, "reason": why, "auto": auto, "since": since, "days": days, "since_label": "台帳" if n in ledger else "見送り",
+                    "overdue": days is None or days > CLEANUP_WARN_DAYS})
+    return out
+
+
+TRIAL_KEEP = ("_trial-2026-10",)   # 試作の正本（video-runtime.json・rules・critique.md が参照）。remove-trial でも消さない
+TRIAL_REF_FILES = (ROOT / "data" / "video-runtime.json", ROOT / "rules" / "video-production.md",
+                   VIDEOS / "_trial-2026-10" / "review" / "critique.md")
+
+
+def trial_target(name):
+    """remove-trial の対象。返り値: (パス, 参照を探す語) か (None, 理由)。output/videos/_<名前>/ か output/videos/video-N/qa/<フォルダ> だけ"""
+    m = re.match(r"^(_[a-z0-9][a-z0-9._-]*)$|^(video-\d+)/qa/([a-z0-9][a-z0-9._-]*)$", name)
+    if not m:
+        return None, "output/videos/ の下の _<名前> か video-N/qa/<フォルダ> だけ（ほかは消さない）"
+    if m.group(1) in TRIAL_KEEP:
+        return None, f"{name} は消さない（TRIAL_KEEP）"
+    p = VIDEOS / name
+    if not p.is_dir():
+        return None, f"フォルダが無い: output/videos/{name}"
+    if m.group(3) == "frames":
+        return None, f"{name} は prune の一覧で扱う"
+    return p, (m.group(1) or f"qa/{m.group(3)}")
+
+
+def trial_refs(word):
+    """data/video-runtime.json・rules/video-production.md・critique.md・site/scripts の .py のうち、word（の後ろが名前の続きでない形）を含むもの"""
+    pat = re.compile(re.escape(word) + r"(?![A-Za-z0-9_-])")
+    files = [*TRIAL_REF_FILES, *sorted(Path(SCRIPT_DIR).rglob("*.py"))]
+    return [rel(f) for f in files if f.exists() and pat.search(f.read_text(encoding="utf-8", errors="replace"))]
+
+
+def cmd_remove_trial(args):
+    """試作・調査のフォルダを消す（D-0342）。参照があるものは消さない。output/ はフックが rm を止めるため、この操作で消す"""
+    rc, log, freed = 0, [], 0
+    for name in args.names:
+        p, word = trial_target(name)
+        if p is None:
+            print(f"拒否: {word}")
+            log.append(f"消さない {name}: {word}")
+            rc = 1
+            continue
+        refs = trial_refs(word)
+        if refs:
+            print(f"残す output/videos/{name}: 「{word}」を参照している {refs}")
+            log.append(f"残した output/videos/{name}（参照あり: {'・'.join(refs)}）")
+            continue
+        size = tree_bytes(p)
+        if not args.dry_run:
+            try:
+                shutil.rmtree(p)
+            except OSError as e:
+                print(f"【エラー】消せなかった output/videos/{name}: {e}")
+                log.append(f"【エラー】消せなかった output/videos/{name}: {e}")
+                rc = 1
+                continue
+        freed += size
+        print(f"{'消す見込み' if args.dry_run else '消した'} output/videos/{name}（{mb(size)}・参照なし）")
+        log.append(f"消した output/videos/{name}（{mb(size)}・参照なし）")
+    print(f"合計 {mb(freed)}{'（dry-run・何も消していない）' if args.dry_run else ''}")
+    if not args.dry_run and log:
+        write_cleanup_log("make-video.py remove-trial", log + [f"合計 {mb(freed)}"])
+    return rc
+
+
+def cmd_prune(args, rt):
+    if bool(args.video) == bool(args.all):
+        print("prune video-N か prune --all のどちらか1つ")
+        return 2
+    if args.all:
+        return prune_all(dry_run=args.dry_run, rt=rt)
+    d = video_dir(args.video)
+    n = number(d)
+    state, why = prune_state(d, n, posted_ledger(), buffer_rows())
+    if state != "ok":
+        print(f"拒否: 動画{n}は片付けられない（{why}）")
+        return 1
+    return prune_all(dry_run=args.dry_run, source=f"make-video.py prune {d.name}", rt=rt, only={n})
+
+
 # ---- clean-history
 
 def cmd_clean_history(args, rt):
@@ -954,6 +1394,13 @@ def main():
     a.add_argument("video")
     a = sub.add_parser("clean-history")
     a.add_argument("--keep", type=int, default=1)
+    a = sub.add_parser("prune")
+    a.add_argument("video", nargs="?")
+    a.add_argument("--all", action="store_true")
+    a.add_argument("--dry-run", dest="dry_run", action="store_true")
+    a = sub.add_parser("remove-trial")
+    a.add_argument("names", nargs="+", metavar="_名前|video-N/qa/フォルダ")
+    a.add_argument("--dry-run", dest="dry_run", action="store_true")
     args = ap.parse_args()
 
     ok, out = runtime.check()
@@ -986,6 +1433,10 @@ def main():
             print("--keep は 1 以上")
             return 2
         return cmd_clean_history(args, rt)
+    if args.cmd == "prune":
+        return cmd_prune(args, rt)
+    if args.cmd == "remove-trial":
+        return cmd_remove_trial(args)
     return 2
 
 

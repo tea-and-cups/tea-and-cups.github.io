@@ -218,13 +218,23 @@ def test_cleanup(tmp):
     vb._write_rows([{"動画キー": key, "service": "twitter", "postId": "A", "投稿日時": "t", "公開URL": url, "削除日": ""},
                     {"動画キー": key, "service": "threads", "postId": "B", "投稿日時": "t", "公開URL": url, "削除日": ""}],
                    ledger)
-    removed = []
+    removed, order = [], []
+
+    def fake_prune(out, dry_run=False):
+        order.append(("prune", [r["削除日"] for r in vb.load_ledger(ledger)]))
+        return 0
+
+    def fake_rebuild(out, ledger_path=None, dry_run=False):
+        order.append(("rebuild", ledger_path))
+        return 0
 
     def run(statuses, gone_result=True, wait=False):
         lines = []
+        del order[:]
         rc = vb.cmd_cleanup(ledger, wait=wait, out=lines.append, graphql=FakeBuffer(statuses=statuses),
                             today=dt.date(2026, 10, 27), sleep=lambda s: None,
-                            remove=lambda k, out: removed.append(k), gone=lambda u, out, sleep: gone_result)
+                            remove=lambda k, out: removed.append(k), gone=lambda u, out, sleep: gone_result,
+                            prune=fake_prune, rebuild=fake_rebuild)
         return rc, lines
 
     rc, lines = run({"A": ("sent", "2026-10-27T13:00:00Z"), "B": ("sending", None)})
@@ -236,9 +246,125 @@ def test_cleanup(tmp):
     rc, lines = run({"A": ("sent", "x"), "B": ("sent", "y")})
     check("掃除: 両方送信済み → 消して404確認後に削除日",
           rc == 0 and all(r["削除日"] == "2026-10-27" for r in vb.load_ledger(ledger)), lines)
+    check("掃除（D-0342）: 404 の確認と削除日の記入の後に prune、続けて履歴の作り直しを呼ぶ",
+          order == [("prune", ["2026-10-27", "2026-10-27"]), ("rebuild", ledger)], order)
     removed.clear()
     rc, lines = run({"A": ("sent", "x"), "B": ("sent", "y")})
     check("掃除: 削除日のある動画は二度と消さない", not removed and any("削除待ちの動画はありません" in l for l in lines), lines)
+    check("掃除（D-0342）: 削除待ちが無くても prune と作り直しの判定は呼ぶ（片付け漏れを残さない）",
+          [o[0] for o in order] == ["prune", "rebuild"], order)
+
+    # 検証用の台帳（--ledger）では、本物の prune・作り直しを呼ばない
+    lines = []
+    rc = vb.cmd_cleanup(ledger, out=lines.append, graphql=FakeBuffer(), today=dt.date(2026, 10, 27), sleep=lambda s: None)
+    check("掃除（D-0342）: --ledger の検証用の台帳では prune・作り直しをしない（本物を触らない）",
+          rc == 0 and any("検証用の台帳" in l for l in lines), lines)
+
+    # Buffer の post を引けない（取得失敗）は送信済みに数えず、例外で止まらない
+    vb._write_rows([{"動画キー": key, "service": "twitter", "postId": "A", "投稿日時": "t", "公開URL": url, "削除日": ""}], ledger)
+
+    def broken(document, variables=None, operation_name=None):
+        raise RuntimeError("not found")
+    lines = []
+    removed.clear()
+    rc = vb.cmd_cleanup(ledger, out=lines.append, graphql=broken, today=dt.date(2026, 10, 27), sleep=lambda s: None,
+                        remove=lambda k, out: removed.append(k), gone=lambda u, out, sleep: True, prune=fake_prune, rebuild=fake_rebuild)
+    check("掃除（D-0342）: post を引けなければ「取得失敗」で消さない（例外で止まらない・削除日は空のまま）",
+          not removed and any("取得失敗" in l for l in lines) and not vb.load_ledger(ledger)[0]["削除日"], lines)
+
+
+def _git(cwd, *args):
+    import subprocess
+    r = subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise AssertionError("git %s: %s" % (args, r.stderr))
+    return r.stdout.strip()
+
+
+def test_rebuild_history(tmp):
+    """video-tmp の履歴の作り直し（D-0342）を、一時フォルダの bare リポジトリ（origin の代わり）とクローンで実測する（本物は触らない）"""
+    base = os.path.join(tmp, "rebuild")
+    remote, clone = os.path.join(base, "remote.git"), os.path.join(base, "clone")
+    os.makedirs(base)
+    _git(base, "init", "--bare", "-b", "main", remote)
+    _git(base, "clone", remote, clone)
+    for k, v in (("user.name", "test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false")):
+        _git(clone, "config", k, v)
+    Path(clone, "README.md").write_text("video-tmp\n", encoding="utf-8")
+    _git(clone, "add", "README.md")
+    _git(clone, "commit", "-m", "Initial commit")
+    _git(clone, "push", "-u", "origin", "main")
+    Path(clone, ".nojekyll").write_text("", encoding="utf-8")
+    Path(clone, "s-video-1.mp4").write_bytes(os.urandom(200000))
+    _git(clone, "add", ".nojekyll", "s-video-1.mp4")
+    _git(clone, "commit", "-m", "add: s-video-1.mp4")
+    blob = _git(clone, "rev-parse", "HEAD:s-video-1.mp4")
+    _git(clone, "rm", "--quiet", "s-video-1.mp4")
+    _git(clone, "commit", "-m", "remove: s-video-1.mp4")
+    _git(clone, "push")
+    ledger = os.path.join(base, "ledger.tsv")
+    url = "https://kohaku-jikan.com/video-tmp/s-video-1.mp4"
+    saved = vb.VIDEO_TMP_DIR
+    vb.VIDEO_TMP_DIR = clone
+    try:
+        vb._write_rows([{"動画キー": "s-video-1", "service": "twitter", "postId": "A", "投稿日時": "t", "公開URL": url, "削除日": ""}], ledger)
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger)
+        check("作り直し: 削除日が空の行があればしない（コミットはそのまま）",
+              rc == 0 and _git(clone, "rev-list", "--count", "HEAD") == "3" and any("しない" in l for l in lines), lines)
+        vb._write_rows([{"動画キー": "s-video-1", "service": "twitter", "postId": "A", "投稿日時": "t", "公開URL": url, "削除日": "2026-12-06"}], ledger)
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger, dry_run=True)
+        check("作り直し: dry-run は見込みだけ（コミットも origin もそのまま）",
+              rc == 0 and _git(clone, "rev-list", "--count", "HEAD") == "3" and any("見込み" in l for l in lines), lines)
+        Path(clone, "left.mp4").write_bytes(b"x")
+        _git(clone, "add", "left.mp4")
+        _git(clone, "commit", "-m", "add: left.mp4")
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger)
+        check("作り直し: README.md・.nojekyll 以外が残っていれば止める（終了コード1・作り直さない）",
+              rc == 1 and _git(clone, "rev-list", "--count", "HEAD") == "4", lines)
+        _git(clone, "rm", "--quiet", "left.mp4")
+        _git(clone, "commit", "-m", "remove: left.mp4")
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger)
+        files = sorted(_git(clone, "ls-tree", "--name-only", "HEAD").splitlines())
+        remote_head = _git(remote, "rev-parse", "main")
+        check("作り直し: 全行に削除日 → README.md・.nojekyll だけの1本の根のコミットに作り直し、origin へ強制 push",
+              rc == 0 and _git(clone, "rev-list", "--count", "HEAD") == "1" and files == [".nojekyll", "README.md"]
+              and remote_head == _git(clone, "rev-parse", "HEAD") and _git(remote, "rev-list", "--count", "main") == "1", lines)
+        import subprocess
+        gone_blob = subprocess.run(["git", "-C", clone, "cat-file", "-e", blob], capture_output=True).returncode != 0
+        check("作り直し: reflog expire と gc のあと、消した mp4 の blob がクローンに残らない・reflog も空",
+              gone_blob and not _git(clone, "reflog") and any("reflog expire・gc" in l for l in lines), lines)
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger)
+        check("作り直し: 2回目は「要らない」で何もしない", rc == 0 and any("要らない" in l for l in lines), lines)
+        # push が拒否された場合: ローカルは作り直したまま止まる → 次回は pull せずに push からやり直す
+        Path(clone, "s-video-2.mp4").write_bytes(b"v2")
+        _git(clone, "add", "s-video-2.mp4")
+        _git(clone, "commit", "-m", "add: s-video-2.mp4")
+        _git(clone, "rm", "--quiet", "s-video-2.mp4")
+        _git(clone, "commit", "-m", "remove: s-video-2.mp4")
+        _git(clone, "push")
+        hook = os.path.join(remote, "hooks", "pre-receive")
+        Path(hook).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+        lines = []
+        try:
+            vb.rebuild_history(lines.append, ledger_path=ledger)
+            stopped = False
+        except vb._Stop as e:
+            stopped = "push --force" in str(e)
+        check("作り直し: 強制 push が拒否されたら止める（ローカルは1本に作り直したまま・origin は3本のまま）",
+              stopped and _git(clone, "rev-list", "--count", "HEAD") == "1" and _git(remote, "rev-list", "--count", "main") == "3", lines)
+        os.remove(hook)
+        lines = []
+        rc = vb.rebuild_history(lines.append, ledger_path=ledger)
+        check("作り直し: 次回は pull せずに強制 push からやり直し、origin も1本になる",
+              rc == 0 and _git(remote, "rev-list", "--count", "main") == "1" and _git(remote, "rev-parse", "main") == _git(clone, "rev-parse", "HEAD"),
+              lines)
+    finally:
+        vb.VIDEO_TMP_DIR = saved
 
 
 def test_prune_guard():
@@ -562,6 +688,7 @@ def main():
             test_post_and_rerun(tmp)
             test_reject_and_switch(tmp)
             test_cleanup(tmp)
+            test_rebuild_history(tmp)
             test_prune_guard()
             test_measure(tmp)
             test_gate_v2(tmp)
