@@ -106,7 +106,8 @@ hero画像に焼き込む見出し文言の必須指定（D-0173）:
 
 1件目の問いかけ（実験B・EX-0011・D-0343）:
   ピン503以降の記事の1件目（4枚モードの pin1。ピンmdの末尾が -01）だけ、画像の最初の文言とタイトル1行目を
-  記事で答えている問いかけ型にする。型「Q&A形式」の指示は GUIDANCE_QA_QUESTION_FIRST に差し替わり、
+  記事で答えている問いかけ型にする。型「Q&A形式」以外の型でも、型の指示の後ろに GUIDANCE_QUESTION_FIRST_ADDON が付く。
+  型「Q&A形式」の指示は GUIDANCE_QA_QUESTION_FIRST に差し替わり、
   最初の文言が「？」で終わらなければ標準エラーに警告を出す（止めない）。切り替え・開始ピンは
   HEAD_QUESTION_EXPERIMENT_AUTO・HEAD_QUESTION_EXPERIMENT_FROM_PIN（False で従来に戻る。check-pin-image-style.py の
   疑問形検査の例外もこの定数を読む）。先行ピンのモードは対象外。
@@ -631,6 +632,12 @@ GUIDANCE_QA_QUESTION_FIRST = (
     "質問と回答を吹き出し等で対比させる。"
     "最初に列挙した文言は、記事で答えている問いかけ（文末は「？」）にして、一番目立つ吹き出しに置く。"
     "答えは、二つ目以降に列挙した文言で示す。"
+    "問いは、リンク先の記事の本文で答えているものに限り、記事に答えの無い問いやあおる問いにしない。"
+)
+# Q&A形式以外の型の範囲内の1件目では、型の指示方針はそのまま、この1文を後ろに足す（実験B）。
+GUIDANCE_QUESTION_FIRST_ADDON = (
+    "加えて、最初に列挙した文言は、記事で答えている問いかけ（文末は「？」）にして、一番目立つ位置に置く。"
+    "問いは、リンク先の記事の本文で答えているものに限り、記事に答えの無い問いやあおる問いにしない。"
 )
 RE_PIN_FILE_NUMBER = re.compile(r"-pin-(\d+)-")
 
@@ -740,6 +747,8 @@ def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, ques
     if guidance is None:
         print("型ごとの指示方針が未定義です（TYPE_GUIDANCEにない型）: %s" % style)
         sys.exit(1)
+    if question_first and HEAD_QUESTION_EXPERIMENT_AUTO and style != "Q&A形式":
+        guidance = guidance + GUIDANCE_QUESTION_FIRST_ADDON   # 実験B: Q&A型以外の1件目にも問いかけ指示を足す
     photo = is_photo_style(style)
     composition = [
         "型は「%s」。" % display_style(style),
