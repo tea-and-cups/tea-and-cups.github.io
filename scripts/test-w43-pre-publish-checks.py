@@ -9,6 +9,8 @@ r"""W43監査の採用指示で足した公開前チェックの再発防止テ�
      型5の重曹・漂白剤の特則（case_a の中で実行する）／
   A4 check-fact-source.py の型12（体験を示す名詞修飾）・型13（将来の予告）（2026-11-07の指摘。
      case_a12_13 を case_a の中で実行する）／
+  A5 check-fact-source.py の型14（サイト独自の総合スコアの選定を購入者のレビュー評価と読める語で表す文。
+     case_a14 を case_a の中で実行する）／
   D check-pin-image-style.py の断定語の先頭（P-1・ピン383以降）
   E check-fact-source.py の --advice（処置の台帳・出典URLのあるブロックは記録を求めない・D-0329）
   F check-anchor-consistency.py の比較表の項目と見出しのアンカー（L049・D-0329）
@@ -197,6 +199,72 @@ def case_a(results, root):
         got = [t for t in _types(fs, path) if t == "型5"]
         results.append((description, got == expected, "期待=%s 実際=%s" % (expected, got)))
     case_a12_13(results, root, fs)
+    case_a14(results, root, fs)
+
+
+def case_a14(results, root, fs):
+    """型14（サイト独自の総合スコアの選定を「高評価」「イチ押し」で表す文）。2026-12-06の仕分けで
+    「総合スコアを指す」とした修正前の文は検出し、「それ以外」とした文と直した後の文は検出しない。"""
+    std = "当サイトの選定でのイチ押しです（レビュー評価・レビュー件数・価格・ブランドから出す当サイト独自の総合スコアで選んでいます）。"
+    cases = [
+        # 修正前の版の文（検出すべき）
+        ("型14: 高評価のイチ押し（kihon 修正前）", "迷ったときの一つ目として、高評価のイチ押しです。", ["型14"]),
+        ("型14: 高評価の1点（milktea 修正前）", "はじめてミルクティー用の茶葉を買う方にも選びやすい高評価の1点です。", ["型14"]),
+        ("型14: 高評価のセット（scone 修正前）", "レビュー件数も多く、はじめの一箱として選びやすい高評価のセットです。", ["型14"]),
+        ("型14: 高評価かつレビュー件数も多く（natsumatsuri 修正前）",
+         "高評価かつレビュー件数も多く、初めての1本として選びやすい定番です。", ["型14"]),
+        ("型14: 高評価も安定した（tea-strainer 修正前）",
+         "レビュー件数が400件を超えて評価も安定した、高評価のイチ押しです。", ["型14"]),
+        ("型14: 基準の無いイチ押し（starbucks 修正前）",
+         "評価・レビュー件数のバランスが良くイチ押しできる一点です。", ["型14"]),
+        ("型14: 評価の数値が文頭にあるだけの高評価（shomikigen 修正前）",
+         "★4.72（1,152件）で、価格とのバランスもよい高評価の一缶です。", ["型14"]),
+        ("型14: 出典URLを付けても免除しない",
+         "高評価のイチ押しです（出典: [消費者庁](https://www.caa.go.jp/example)）。", ["型14"]),
+        ("型14: 「当サイトの選定」だけで基準（総合スコア）が記事に無い", "当サイトの選定でのイチ押しです。", ["型14"]),
+        # 検出してはいけない文
+        ("直した後の定型文", std, []),
+        ("評価の数値を直前に示す高評価", "★4.81と高評価で、贈り物にも選ばれています。", []),
+        ("評価の数値を直前に示す高評価（台）", "いずれも★4.6台と高評価です。", []),
+        ("件数と評価を直前に示す高評価（丸括弧の外）", "レビューは622件、評価は4.77という高評価です。", []),
+        ("レビューの話が続く高評価", "容量が使いやすいという高評価のレビューが多く見られます。", []),
+        ("高評価が集まり", "香りのよさに高評価が集まり、★4.65（323件）です。", []),
+        ("リンク文字の中の語だけでURLは照合しない", "[詳しくはこちら](https://example.com/ichioshi)", []),
+        ("ボタンの一押し", "ボタン一押しでお湯が注げます。", []),
+        ("一押しで（操作の説明）", "一押しで茶葉が分離できます。", []),
+    ]
+    for description, body, expected in cases:
+        path = _article(root, "case-a14", body)
+        got = sorted(set(t for t in _types(fs, path) if t == "型14"))
+        results.append((description, got == expected, "期待=%s 実際=%s" % (expected, got)))
+    # 型14は new_type（新規公開はNG・--revise と週次は警告）
+    path = _article(root, "case-a14-new", "高評価のイチ押しです。")
+    hits = [v for v in fs.check_xy(path, "dummy") if v["hit"].startswith("型14")]
+    results.append(("型14は new_type（--revise・週次は警告）",
+                    len(hits) == 1 and all(v["new_type"] for v in hits), str(hits)))
+    # frontmatter の title・description も照合する
+    path = os.path.join(root, "case-a14-front.md")
+    _write(path, "---\ntitle: 高評価の茶葉3選\nslug: case-a14-front\ncategory: how-to\n"
+                 "description: ダミー\n---\n\n本文です。\n")
+    hits = [v for v in fs.check_xy(path, "dummy") if v["hit"].startswith("型14")]
+    results.append(("型14は frontmatter の title も照合する", len(hits) == 1, str(hits)))
+    import contextlib, io
+    old_drafts = fs.DRAFTS_DIR
+    fs.DRAFTS_DIR = root
+    try:
+        for description, revise, expected_code, expected_texts in (
+            ("run_single: 型14のダミー → 終了コード1・[Y 型14]を表示", False, 1, ["[Y 型14]"]),
+            ("run_single --revise: 型14のダミー → 終了コード0・【警告】", True, 0, ["【警告】", "型14"]),
+        ):
+            _article(root, "case-cli14", "高評価のイチ押しです。")
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = fs.run_single("case-cli14", revise=revise)
+            text = buffer.getvalue()
+            results.append((description, code == expected_code and all(t in text for t in expected_texts),
+                            "終了コード=%s 出力=%s" % (code, text[:300])))
+    finally:
+        fs.DRAFTS_DIR = old_drafts
 
 
 def case_a12_13(results, root, fs):

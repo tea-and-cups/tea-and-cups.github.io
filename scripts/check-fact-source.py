@@ -63,6 +63,11 @@
         二重に出さない。読者への呼びかけ・「〜は含みません」の注記・レビュー投稿者の話は拾わない
     型13 将来の予告（同上）: 記事や紹介を将来に約束する文（〜紹介する予定です・別記事で改めて扱う・
         あらためてご紹介・今後の記事で・近日公開・見つかり次第ご紹介）。出典URLでも免除しない
+    型14 総合スコアを購入者のレビュー評価と読める語（2026-11月次の指摘・strategy.md の紹介トーン）:
+        「高評価」は、評価の数値が直接かかる形（★4.81と高評価・4.6台と高評価）か、レビューそのものの話
+        （高評価のレビュー・高評価が集まる）だけを通す。「イチ押し」（イチオシ・一押し等）は、同じ文に
+        「当サイトの選定」があり、同じブロックに「総合スコア」（選定基準）がある場合だけ通す。
+        本文（見出し・リンク文字を含む）と frontmatter の title・description を照合する。出典URLでも免除しない
     新規公開（引数 <slug> のみ）ではNG、--revise と --survey-xy（週次）では【警告】にとどめる
     （公開済みの記事に該当が多く、関係のない改修まで止まるため）。
   --survey-xy: 公開済み全記事にX・Yだけをかける読み取り専用モード。型4〜9は【警告】の行で件数と該当を出す。
@@ -122,6 +127,7 @@
 
 終了コード: 通常モード OK=0 / 違反あり=1、較正モードは常に0。--advice は OK=0 / 処置の無い候補あり=1、
   --advice-record は 記録=0 / 記録できない=1
+  型14は型1〜13と同じ判定Yの1つ（--advice の対象外）。
 """
 
 import glob
@@ -247,7 +253,7 @@ RE_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 # 判定Yの拡張（W42監査の採用指示・GD-0039）。型4〜7は文単位（型1〜3と同じ照合）、型8は節単位。
 # どれも同じブロックに出典URLか適用条件の語（SAFETY_CONDITION_WORDS）があればOK。
 # 新規公開ではNG、--revise と週次（--survey-xy）は【警告】にとどめる（NEW_SAFETY_TYPES）。
-NEW_SAFETY_TYPES = ("型4", "型5", "型6", "型7", "型8", "型9", "型10", "型11", "型12", "型13")
+NEW_SAFETY_TYPES = ("型4", "型5", "型6", "型7", "型8", "型9", "型10", "型11", "型12", "型13", "型14")
 # 型4〜7に限り、商品ごとの表示・注意書きに委ねる書き方も適用条件とみなす（型1〜3の条件語は変えない）
 NEW_TYPE_CONDITION_WORDS = ["商品ページ", "注意書き", "商品ごとに", "商品によって", "製品によって", "対応しているか", "対応した商品"]
 # 型4 火気: 火元の語と、注意・禁止の語
@@ -390,6 +396,21 @@ RE_T13 = re.compile(
     r"|今後の記事|近日公開|近日中に(?:公開|追加|更新|ご紹介)"
     r"|見つかり次第[^。]{0,15}(?:ご紹介|紹介|追加|更新)"
 )
+
+# 型14 総合スコアを購入者のレビュー評価と読める語（2026-11月次の指摘・strategy.md の紹介トーン）。
+#   サイト独自の総合スコアで選んだ商品を「高評価」と書くと、購入者のレビュー評価と読める。
+#   「高評価」を通すのは、評価の数値が直接かかる形（「4.77と高評価」「★4.6台と高評価」）と、
+#   レビューそのものの話（「高評価のレビュー」「高評価が集まる」）だけ。数値が同じ行にあるだけ
+#   （「★4.72（1,152件） … 高評価の一品」）では通さない。
+#   「イチ押し」は、サイトの選定と分かる語（同じ文）と選定基準の総合スコア（同じブロック）が揃う場合だけ通す。
+#   「ボタン一押しで開く」のような操作の説明は拾わない。出典URLでは免除しない。
+RE_T14_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^)\n]*\)")  # リンクは表示文字だけ残して照合する
+RE_T14_HIGH = re.compile(r"高評価")
+RE_T14_RATING_BEFORE = re.compile(r"[1-5１-５][.．][0-9０-９]+台?\s*(?:と|の)(?:いう)?\s*$")
+RE_T14_REVIEW_AFTER = re.compile(r"^(?:の)?(?:レビュー|口コミ)|^が集ま")
+RE_T14_PUSH = re.compile(r"イチ押し|イチオシ|いち押し|いちおし|(?<!ボタン)一押し(?!で)")
+T14_SELECTION_WORD = "当サイトの選定"
+T14_CRITERIA_WORD = "総合スコア"
 
 RE_MD_HEADING = re.compile(r"^(#{1,6})\s")
 RE_BOLD_ONLY_LINE = re.compile(r"^\s*\*\*[^*].*\*\*\s*$")
@@ -759,6 +780,31 @@ def future_promise_hits(text):
     return hits
 
 
+def score_praise_hits(text):
+    """型14: 総合スコアを購入者のレビュー評価と読める語で表す文を [(型, 語リスト, 文)] で返す。
+
+    textは1つの判定単位（ブロック）。見出し行・リンク文字も照合する（URLは除く）。出典URLでは免除しない。
+    """
+    plain = RE_URL.sub(" ", RE_T14_LINK.sub(r"\1", text))
+    has_criteria = T14_CRITERIA_WORD in plain
+    hits = []
+    for line in plain.split("\n"):
+        for sentence in RE_SENTENCE_PARTS.findall(line):
+            sentence = sentence.strip()
+            words = []
+            for m in RE_T14_HIGH.finditer(sentence):
+                if (not RE_T14_RATING_BEFORE.search(sentence[:m.start()])
+                        and not RE_T14_REVIEW_AFTER.search(sentence[m.end():])):
+                    words.append(m.group(0))
+                    break
+            push = RE_T14_PUSH.search(sentence)
+            if push and not (T14_SELECTION_WORD in sentence and has_criteria):
+                words.append(push.group(0))
+            if words:
+                hits.append(("型14", words, sentence))
+    return hits
+
+
 def safety_sub_units(unit):
     """判定Y用に、箇条書きは1項目ずつ・それ以外はブロック全体を単位にする。"""
     if not any(RE_LIST_ITEM.match(line) for _, line in unit):
@@ -779,6 +825,14 @@ def check_xy(path, slug):
     front, body = split_frontmatter(io_read(path))
     body_start_line = len(front.splitlines()) + 3 if front else 1
     out = []
+    # 型14は検索結果に出る title・description も照合する（行番号はファイルの行）
+    for i, line in enumerate(front.splitlines()):
+        if re.match(r"(?:title|description):", line):
+            for typ, words, sentence in score_praise_hits(line):
+                out.append({"slug": slug, "line": i + 2, "categories": ["Y"],
+                            "excerpt": excerpt(sentence), "hit": typ + ":" + "・".join(words),
+                            "sentence": sentence, "in_product_block": False,
+                            "new_type": typ in NEW_SAFETY_TYPES})
     for unit in build_units(body, body_start_line):
         for lineno, line in unit:
             hits = research_material_hits(line)
@@ -790,7 +844,8 @@ def check_xy(path, slug):
             sub_text = unit_text(sub)
             for typ, words, sentence in (safety_advice_hits(sub_text) + food_storage_hits(sub_text)
                                          + care_hygiene_hits(sub_text) + keeping_safety_hits(sub_text)
-                                         + experience_noun_hits(sub_text) + future_promise_hits(sub_text)):
+                                         + experience_noun_hits(sub_text) + future_promise_hits(sub_text)
+                                         + score_praise_hits(sub_text)):
                 out.append({"slug": slug, "line": sub[0][0], "categories": ["Y"],
                             "excerpt": excerpt(sentence), "hit": typ + ":" + "・".join(words),
                             "sentence": sentence, "in_product_block": False,
@@ -1268,7 +1323,7 @@ def run_single(slug, revise=False):
 
     violations, _ = check_article(path, slug, with_xy=True)
     if revise:
-        # --revise: 判定Yの新しい型（型4〜9）は公開済みの記事に該当が多いため【警告】にとどめる
+        # --revise: 判定Yの新しい型（NEW_SAFETY_TYPES）は公開済みの記事に該当が多いため【警告】にとどめる
         for v in violations:
             if v.get("new_type"):
                 print("【警告】L%d [%s] %s 〔%s〕" % (v["line"], "".join(v["categories"]), v["excerpt"], v["hit"]))
@@ -1291,9 +1346,10 @@ def run_single(slug, revise=False):
               "（楽天データの集計・メーカー/公的資料の突き合わせ）どおりに書き直してください。"
               "検知語一覧: " + "・".join(RESEARCH_MATERIAL_WORDS)
               + "（許容する出どころ: " + "・".join(RESEARCH_ALLOWED_PREFIXES) + "）")
-    exp_types = ("型12", "型13")
+    # 出典URLでは直らない型（下の型4〜11の案内・出典の案内に含めない）
+    wording_types = ("型12", "型13", "型14")
     sources_needed = [v for v in violations
-                      if "Y" in v["categories"] and v["hit"].split(":")[0] not in exp_types]
+                      if "Y" in v["categories"] and v["hit"].split(":")[0] not in wording_types]
     if any(v["hit"].startswith("型12") for v in violations):
         print("[Y 型12] 書き手の行為（飲み比べた・淹れた・試した・使ってみた等）が名詞（話・結果・感想・印象等）を修飾する"
               "表現は、書き手が実物を使ったと読めるため書けません（出典URLを付けても通りません・D-0245）。"
@@ -1302,12 +1358,18 @@ def run_single(slug, revise=False):
         print("[Y 型13] 記事や紹介を将来に約束する文（〜予定です・あらためてご紹介・今後の記事で・近日公開等）は、"
               "守られる仕組みが無いため書けません（出典URLを付けても通りません）。"
               "予告の文を削除するか、既存記事へのリンク（現在形の案内）に置き換えてください")
+    if any(v["hit"].startswith("型14") for v in violations):
+        print("[Y 型14] 当サイト独自の総合スコアを根拠に「高評価」と書くと、購入者のレビュー評価と読めます"
+              "（出典URLを付けても通りません）。「高評価」は評価の数値を直接付ける（★4.8と高評価）か、"
+              "レビューそのものの話（高評価のレビュー・高評価が集まる）に限ります。「イチ押し」は同じ文に"
+              "「当サイトの選定」、同じ段落に選定基準（レビュー評価・レビュー件数・価格・ブランドから出す"
+              "当サイト独自の総合スコア）を書いてください（docs/strategy.md の紹介トーン）")
     if sources_needed:
         print("[Y] 安全・保存の助言に出典URLも適用条件もありません。出典を付けるか、適用条件"
               "（未開封の場合・製品の表示に従う等）を付けるか、断定を削除してください。"
               "検知語一覧: " + "・".join(SAFETY_ADVICE_WORDS)
               + " ／ 条件語一覧: " + "・".join(SAFETY_CONDITION_WORDS))
-    if any(v.get("new_type") and v["hit"].split(":")[0] not in exp_types for v in violations):
+    if any(v.get("new_type") and v["hit"].split(":")[0] not in wording_types for v in violations):
         print("[Y 型4〜11] 火気（型4）・手入れ（型5）・贈答の慣習（型6）・産地の因果（型7）の助言・断定も、"
               "同じ段落（箇条書きは1項目）に出典URLか適用条件が要ります。"
               "型4語: " + "・".join(SAFETY_TYPE4_SUBJECT) + " ／ 注意語: " + "・".join(SAFETY_TYPE4_ADVICE)
