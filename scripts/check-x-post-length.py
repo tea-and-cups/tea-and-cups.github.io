@@ -26,6 +26,8 @@ r"""記事slugのピン投稿文が「X向けの文字数」を満たしてい�
      なるかはファイル単体では決まらないため、全ピンで検査する
   e) ピン番号 NEW_PIN_RULE_FROM 以降に限り、「- Threads用問いかけ: 」行が
      ちょうど1行あり、内容が空でないこと（既存のピンは対象外・D-0256）
+  f) 実験A（EX-0010・D-0343）の範囲内（ピン503以降・末尾 -01）に限り、「- X用説明文: 」の冒頭1文と
+     「- Threads用問いかけ: 」が疑問文（？で終わる）であること。範囲・切り替えは POST_QUESTION_LEAD_*
 
 NG時は「あと何文字削れば両方を満たすか」まで出す。超過文字数だけを出すと、
 全角を削るのか半角を削るのかで必要量が倍違うため、書き直しが何度も往復する。
@@ -73,6 +75,34 @@ THREADS_Q_LABEL = "- Threads用問いかけ: "
 # 「- Threads用問いかけ: 」行を必須にする最小のピン番号（D-0256）。
 # 導入時点で作成済みだったピン（312以前）は対象外にする。
 NEW_PIN_RULE_FROM = 313
+
+# 実験A（月次2026-11 P-1・EX-0010・D-0343）: リンク付きのX・Threadsの本文の冒頭1文を、リンク先の記事で答えている疑問文にする。
+# 範囲＝ピン番号が POST_QUESTION_LEAD_FROM_PIN 以上で、ファイル名の末尾が「-01」のピン（記事の1件目＝リンク付きの回）。
+# X は「- X用説明文: 」の冒頭1文、Threads は問いかけ行（「- Threads用問いかけ: 」）を本文の先頭に置く（post-pins-to-buffer.py の build_text）。
+# 2文目以降は EX-0005 の規約（対象＋選ぶときの判断軸）のまま。範囲外は変えない。
+# 戻し方: POST_QUESTION_LEAD_AUTO を False にする（この1か所で、本文の組み立て・検査の項目 f が一緒に止まる）。
+# 誠実さ: 疑問文は誘導先の記事の本文（見出しの節）で答えているものに限る。記事に答えの無い問い・あおる問いにしない。
+POST_QUESTION_LEAD_AUTO = True
+POST_QUESTION_LEAD_FROM_PIN = 503
+POST_QUESTION_LEAD_FIRST_SUFFIX = "-01"
+QUESTION_ENDINGS = ("？", "?")
+
+
+def post_question_lead_range(pin_num):
+    """ピン番号が実験Aの範囲か（リンク付きの回かどうかは呼び出し側で見る）。AUTO が False なら常に False。"""
+    return bool(POST_QUESTION_LEAD_AUTO and pin_num is not None and pin_num >= POST_QUESTION_LEAD_FROM_PIN)
+
+
+def post_question_lead_applies(pin_num, file_name):
+    """実験Aの範囲内のピンか（範囲内で、ファイル名末尾が -01）。"""
+    return (post_question_lead_range(pin_num)
+            and os.path.splitext(file_name or "")[0].endswith(POST_QUESTION_LEAD_FIRST_SUFFIX))
+
+
+def first_sentence_is_question(text):
+    """本文の冒頭1文（。！？!? で終わるまで）が疑問文（？で終わる）か。"""
+    ppb = _load_post_pins_to_buffer()
+    return ppb.first_sentence(text.strip()).endswith(QUESTION_ENDINGS)
 
 
 _PPB_CACHE = []
@@ -280,6 +310,16 @@ def check_file(file_name, out):
             problems.append(q_reason)
             problems.append("書式: 「%s<記事固有の、読者に問う1文>」（rules/pinterest-api.md）"
                             % THREADS_Q_LABEL)
+
+    # f) 実験A: 範囲内のピン（ピン503以降の1件目）は、X用説明文の冒頭1文とThreads用問いかけが疑問文（D-0343）
+    if numbers and post_question_lead_applies(max(numbers), file_name):
+        if x_description is not None and not first_sentence_is_question(x_description):
+            problems.append("X用説明文の冒頭1文が疑問文ではありません（実験A・ピン%d以降の1件目は、記事で答えている疑問文で始める）: %s"
+                            % (POST_QUESTION_LEAD_FROM_PIN, ppb.first_sentence(x_description)))
+        threads_q = [m.group(1).strip() for m in
+                     (ppb.THREADS_Q_RE.match(line.strip()) for line in lines) if m]
+        if len(threads_q) == 1 and threads_q[0] and not first_sentence_is_question(threads_q[0]):
+            problems.append("Threads用問いかけが疑問文ではありません（実験A・Threadsの本文はこの1文で始まる）: %s" % threads_q[0])
 
     if not problems:
         out("  [OK] %s  %s / %s（上限 %d）"

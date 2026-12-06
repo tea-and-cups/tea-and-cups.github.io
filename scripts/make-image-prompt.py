@@ -104,6 +104,13 @@ hero画像に焼き込む見出し文言の必須指定（D-0173）:
   左右二分割（文言3件=見出し・左の対象・右の対象、CTA帯なし）になる。型・件数が合わなければエラー。
   通常の手順では付けない。
 
+1件目の問いかけ（実験B・EX-0011・D-0343）:
+  ピン503以降の記事の1件目（4枚モードの pin1。ピンmdの末尾が -01）だけ、画像の最初の文言とタイトル1行目を
+  記事で答えている問いかけ型にする。型「Q&A形式」の指示は GUIDANCE_QA_QUESTION_FIRST に差し替わり、
+  最初の文言が「？」で終わらなければ標準エラーに警告を出す（止めない）。切り替え・開始ピンは
+  HEAD_QUESTION_EXPERIMENT_AUTO・HEAD_QUESTION_EXPERIMENT_FROM_PIN（False で従来に戻る。check-pin-image-style.py の
+  疑問形検査の例外もこの定数を読む）。先行ピンのモードは対象外。
+
 使い方:
   python site/scripts/make-image-prompt.py <slug> --hero-text "見出し文言"
     --pin1-text "文言A｜文言B" --pin2-text "文言C" --pin3-text "文言D｜文言E｜文言F"
@@ -610,6 +617,62 @@ COMPARE_SPLIT_GUIDANCE = (
 )
 
 
+# 実験B（W49 P-2・EX-0011・D-0343）: 範囲内の1件目だけ、画像の最初の文言とタイトル1行目を問いかけ型にする。
+# 範囲＝ピン番号が HEAD_QUESTION_EXPERIMENT_FROM_PIN 以上で、ファイル名の末尾が「-01」のピン（記事の1件目）。
+# 2件目以降（-02 以降・先行ピン・差し替えピン）と範囲外は従来どおり（答えの言い切り）。
+# 戻し方: HEAD_QUESTION_EXPERIMENT_AUTO を False にする（この1か所で、下の生成側の指示と
+# check-pin-image-style.py の疑問形検査（GD-0036）の例外が一緒に止まる）。
+# 誠実さ: 疑問文は誘導先の記事の本文（見出しの節）で答えているものに限る。記事に答えの無い問い・あおる問いにしない。
+HEAD_QUESTION_EXPERIMENT_AUTO = True
+HEAD_QUESTION_EXPERIMENT_FROM_PIN = 503
+HEAD_QUESTION_EXPERIMENT_SLOT = "pin1"   # 4枚モードで記事の1件目になるスロット
+HEAD_QUESTION_EXPERIMENT_FIRST_SUFFIX = "-01"   # ピンmdのファイル名末尾が「-01」＝記事の1件目
+GUIDANCE_QA_QUESTION_FIRST = (
+    "質問と回答を吹き出し等で対比させる。"
+    "最初に列挙した文言は、記事で答えている問いかけ（文末は「？」）にして、一番目立つ吹き出しに置く。"
+    "答えは、二つ目以降に列挙した文言で示す。"
+)
+RE_PIN_FILE_NUMBER = re.compile(r"-pin-(\d+)-")
+
+
+def head_question_experiment_range(pin_num):
+    """ピン番号が実験Bの範囲か。AUTO が False なら常に False。"""
+    return bool(HEAD_QUESTION_EXPERIMENT_AUTO and pin_num is not None and pin_num >= HEAD_QUESTION_EXPERIMENT_FROM_PIN)
+
+
+def head_question_experiment_applies(pin_num, file_name):
+    """実験Bの範囲内の1件目か（範囲内で、ファイル名末尾が -01）。"""
+    return (head_question_experiment_range(pin_num)
+            and os.path.splitext(file_name or "")[0].endswith(HEAD_QUESTION_EXPERIMENT_FIRST_SUFFIX))
+
+
+def new_article_first_pin_number(slug, pins_dir=None):
+    """4枚モードで slug の記事の1件目（pin1）になるピン番号。
+    ピンmd（末尾 -01）が既にあればその番号、無ければ output/pins/ の最大番号の次。取れなければ None。"""
+    pins_dir = pins_dir or os.path.join(os.path.dirname(os.path.dirname(SCRIPT_DIR)), "output", "pins")
+    try:
+        names = os.listdir(pins_dir)
+    except OSError:
+        return None
+    biggest = 0
+    for name in names:
+        m = RE_PIN_FILE_NUMBER.search(name)
+        if not m:
+            continue
+        number = int(m.group(1))
+        if name.endswith("-%s-01.md" % slug):
+            return number
+        biggest = max(biggest, number)
+    return biggest + 1 if biggest else None
+
+
+def first_slot_question_experiment(slug, slot, pins_dir=None):
+    """4枚モードの slot が実験Bの範囲内の1件目か。"""
+    if slot != HEAD_QUESTION_EXPERIMENT_SLOT:
+        return False
+    return head_question_experiment_range(new_article_first_pin_number(slug, pins_dir))
+
+
 # 台帳・pick-image-variation.py 側の型名は変更せず、依頼文へ埋め込む時だけ表記を差し替える
 # （型名を変えると check-pin-image-style.py の重複判定と台帳の既存値が壊れるため）。
 STYLE_DISPLAY_NAME = {"Q&A形式": "一問一答形式"}
@@ -658,9 +721,10 @@ def is_compare_split(style, texts):
     return COMPARE_SPLIT_AUTO and style == COMPARE_SPLIT_STYLE and len(texts) == COMPARE_SPLIT_TEXT_COUNT
 
 
-def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False):
+def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, question_first=False):
     """Pin一枚分の依頼文を組み立てる。cta_textがあればCTA帯の指示を足す（D-0152）。
-    compare_split=True（--compare-split）は型の指示方針を左右二分割に置き換え、CTA帯は付けない。"""
+    compare_split=True（--compare-split）は型の指示方針を左右二分割に置き換え、CTA帯は付けない。
+    question_first=True（実験B・範囲内の1件目）は、型「Q&A形式」の指示方針を「最初の文言は問いかけ」へ置き換える。"""
     compare_split = compare_split or is_compare_split(style, texts)
     if compare_split:
         cta_text = None   # 二分割構図のPinはCTA帯なしに固定する（EX-0004）
@@ -669,6 +733,8 @@ def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False):
         guidance = COMPARE_SPLIT_GUIDANCE
     elif ranking:
         guidance = ranking_guidance(texts)
+    elif question_first and HEAD_QUESTION_EXPERIMENT_AUTO and style == "Q&A形式":
+        guidance = GUIDANCE_QA_QUESTION_FIRST   # 実験B: 範囲内の1件目では、この指示が従来のQ&A指示より優先される
     else:
         guidance = TYPE_GUIDANCE.get(style)
     if guidance is None:
@@ -966,10 +1032,21 @@ def main():
         if slot == split_slot or is_compare_split(styles[slot], texts[slot]):
             cta_texts[slot] = None   # 二分割構図のPinはCTA帯なしに固定する（EX-0004）
 
+    # 実験B（D-0343）: 範囲内の1件目（pin1）だけ、最初の文言を問いかけ型にする。
+    question_first = {slot: first_slot_question_experiment(slug, slot) for slot in piv.PIN_SLOTS}
+    if question_first[HEAD_QUESTION_EXPERIMENT_SLOT]:
+        head = texts[HEAD_QUESTION_EXPERIMENT_SLOT][0]
+        if not head.endswith(("？", "?")):
+            sys.stderr.write(
+                "【警告】実験B（ピン%d以降の1件目）: %s の最初の文言「%s」が問いかけ（文末「？」）ではありません。"
+                "記事で答えている問いかけにしてください（rules/image-generation-flow.md）。\n"
+                % (HEAD_QUESTION_EXPERIMENT_FROM_PIN, HEAD_QUESTION_EXPERIMENT_SLOT, head))
+
     blocks = [("hero", build_hero_prompt(by_type["hero"], hero_texts))]
     for slot in piv.PIN_SLOTS:
         blocks.append((slot, build_pin_prompt(by_type[slot], styles[slot], texts[slot], cta_texts[slot],
-                                                   compare_split=(slot == split_slot))))
+                                                   compare_split=(slot == split_slot),
+                                                   question_first=question_first[slot])))
 
     if prompt_only is not None:
         # 区切り行・条件メタ行・JS注入コード・操作手順は一切出さない（D-0199）。
@@ -984,6 +1061,12 @@ def main():
                 for slot in piv.PIN_SLOTS
             )
             print("■ CTA文言: %s（3枚とも別の文言・この行も貼らない）" % listed)
+        print()
+
+    if question_first[HEAD_QUESTION_EXPERIMENT_SLOT]:
+        print("■ 実験B: %s は記事の1件目（ピン%d以降）のため、最初の文言とタイトル1行目を記事で答えている問いかけ型にする"
+              "（2件目以降は答えの言い切り・この行はChatGPTへ貼らない）" % (
+                  HEAD_QUESTION_EXPERIMENT_SLOT, HEAD_QUESTION_EXPERIMENT_FROM_PIN))
         print()
 
     for name, body in blocks:

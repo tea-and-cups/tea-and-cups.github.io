@@ -39,6 +39,9 @@ r"""未投稿ピンをBuffer経由でX・Instagram・Threadsへ送る本体ス�
       Threads（リンク付き）… 説明文（ハッシュタグ除く）＋ハッシュタグ（最大3件）＋
         空行＋問いかけ（ピンmdの「- Threads用問いかけ: 」行。無ければ付けない）＋
         誘導先URL。
+        実験A（EX-0010・D-0343）の範囲内（ピン503以降のリンク付きの回）は、問いかけを先頭に置く:
+        問いかけ＋空行＋説明文＋ハッシュタグ＋空行＋誘導先URL。範囲・切り替えは check-x-post-length.py の
+        POST_QUESTION_LEAD_*（False で従来の並びに戻る）。
       Threads（リンクなし）… 説明文の1文目＋空行＋問いかけ（あれば）＋話題タグ1件。
       Instagram … 説明文（ハッシュタグを除いた部分）＋ハッシュタグ部分＋空行＋
         固定の誘導文（INSTAGRAM_CTA_LINE）。**誘導先URLを載せない**ため
@@ -806,6 +809,15 @@ def build_text(pin_num, fields, service):
         return build_threads_nolink_text(fields["description"], question), None
     url = rewrite_utm_source(fields["guide_url"], service)
     body, tags = split_description(fields["description"])
+    if question and _load_check_x_post_length().post_question_lead_range(pin_num):
+        # 実験A（EX-0010・D-0343）: 範囲内の1件目（リンク付きの回）は、問いかけを本文の先頭に置く。
+        # 切り替え・開始ピンは check-x-post-length.py の POST_QUESTION_LEAD_*（False で従来の並びに戻る）。
+        parts = [question, "", body]
+        if tags:
+            parts.append(limit_threads_hashtags(tags))
+        parts.append("")
+        parts.append(url)
+        return "\n".join(parts), url
     parts = [body]
     if tags:
         parts.append(limit_threads_hashtags(tags))

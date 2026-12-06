@@ -25,7 +25,9 @@
      ことが多い）は実測（reports/2026-08-15-5.md）で誤検知の主因だったため対象外
      とする。対象記事のPin投稿文ファイルが見つからない場合はこの節をスキップする
      （画像生成前などファイル未作成の段階でこのチェックを走らせるケースがあるため）。
-  4. Pin先頭文言の疑問形チェック（GD-0036前半・ピン352以降）。
+  4. Pin先頭文言の疑問形チェック（GD-0036前半・ピン352以降）。ただし実験B（EX-0011・D-0343）の範囲内の1件目
+     （ピン503以降・ピンmdの末尾が -01）だけ疑問形を通す。範囲・切り替えは make-image-prompt.py の
+     HEAD_QUESTION_EXPERIMENT_*（False で例外が外れる）。2件目以降・範囲外・先行ピン・差し替えピンは従来どおりNG。
   4-2. Pin先頭文言の予告チェック（W42監査の採用指示・GD-0039・ピン360以降）: 先頭文言（最初の「…」）が
      「数字＋つの＋（基準・ポイント・コツ・方法・理由・違い・条件・選び方）」を含むものはNG
      （答えを示さず、数を予告するだけの文言のため）。
@@ -130,8 +132,33 @@ def is_head_question(text):
     return text is not None and text.endswith(("？", "?"))
 
 
+_MIP_CACHE = []
+
+
+def _load_make_image_prompt():
+    """make-image-prompt.py を読み込む（1プロセスにつき1回）。実験B（D-0343）の定数・判定の唯一の定義元。"""
+    if not _MIP_CACHE:
+        spec = importlib.util.spec_from_file_location(
+            "make_image_prompt", os.path.join(SCRIPT_DIR, "make-image-prompt.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _MIP_CACHE.append(mod)
+    return _MIP_CACHE[0]
+
+
+def head_question_experiment_exempt(name):
+    """実験B（EX-0011・D-0343）の範囲内の1件目か。範囲内の1件目だけ、画像の最初の文言の疑問形を許す。
+    切り替え・開始ピン・「1件目」の定義は make-image-prompt.py の定数（HEAD_QUESTION_EXPERIMENT_*）が正本。
+    タイトル1行目には疑問形の検査が元から無く（この検査は画像の最初の文言だけを見る）、例外は要らない。"""
+    m = RE_PIN_NUMBER.search(name)
+    if not m:
+        return False
+    return _load_make_image_prompt().head_question_experiment_applies(int(m.group(1)), name)
+
+
 def check_head_question(slug, files=None):
     """ピン352以降の先頭文言が疑問形でないかを検査する。戻り値: NGメッセージのリスト。
+    ただし実験Bの範囲内の1件目（ピン503以降・末尾 -01）は疑問形を許す（D-0343・戻し方は make-image-prompt.py の定数）。
 
     files を渡すと、slug から探す代わりにそのファイルだけを検査する（先行ピンのモード用）。
     """
@@ -139,6 +166,7 @@ def check_head_question(slug, files=None):
         files = find_pin_files(slug)
     ng_messages = []
     checked = 0
+    exempted = []
     for path in files:
         name = os.path.basename(path)
         m = RE_PIN_NUMBER.search(name)
@@ -148,9 +176,13 @@ def check_head_question(slug, files=None):
         with open(path, encoding="utf-8") as f:
             head = head_text_of(f.read())
         if is_head_question(head):
+            if head_question_experiment_exempt(name):
+                exempted.append(name)
+                print("  OK（実験B・範囲内の1件目）: %s: 先頭文言「%s」は問いかけ型（D-0343）" % (name, head))
+                continue
             print("  [NG] %s: 先頭文言「%s」が疑問形です（答えの文言にする・GD-0036）" % (name, head))
             ng_messages.append("%s: 先頭文言「%s」が疑問形" % (name, head))
-    if not ng_messages:
+    if not ng_messages and not exempted:
         print("  OK: ピン%d以降の対象%d件に疑問形の先頭文言なし" % (HEAD_QUESTION_FROM_PIN, checked))
     return ng_messages
 
