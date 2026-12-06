@@ -28,7 +28,7 @@ export const CATEGORY_EDITORIAL = {
     featured: 'koucha-kihon-no-irekata',
   },
   teaware: {
-    spokes: ['teacup-coffee-cup-chigai', 'bone-china-jiki-touki-chigai', 'wedgwood-teacup-erabikata-hikaku', 'kaigai-brand-teacup-hikaku', '5000en-ika-brand-teacup-hikaku'],
+    spokes: ['teacup-coffee-cup-chigai', 'bone-china-jiki-touki-chigai', 'wedgwood-teacup-erabikata-hikaku', 'kaigai-brand-teacup-hikaku', 'tea-strainer-chakoshi-erabikata'],
     featured: 'bone-china-jiki-touki-chigai',
   },
   care: {
