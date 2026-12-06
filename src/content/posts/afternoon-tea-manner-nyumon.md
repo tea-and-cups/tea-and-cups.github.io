@@ -2,7 +2,7 @@
 title: アフタヌーンティーのマナー入門｜三段スタンドを食べる順番と作法
 slug: afternoon-tea-manner-nyumon
 date: 2026-09-12
-updated: 2026-09-12
+updated: 2026-12-06
 description: アフタヌーンティーの三段スタンドには食べる順番があります。セイボリー→スコーン→スイーツの流れと、スコーンの塗り方、紅茶をいただく作法、ナプキンの扱いまで基本を整理しました。
 tags: [紅茶, アフタヌーンティー, マナー, テーブルコーディネート]
 hero: /images/afternoon-tea-manner-nyumon/hero.webp
@@ -77,7 +77,7 @@ category: how-to
 
 ★4.79（112件） [マットカトラリー5本セット（デザートフォーク・ケーキフォーク付き）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d468.702076d1.5824d469.90ff7e77/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fjstudio%2Fmatcutlery01%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-評価・レビュー件数とも申し分なく、マットな質感のゴールドはテーブルの上で主張しすぎず馴染みます。イチ押しできる一本です。
+評価・レビュー件数とも申し分なく、マットな質感のゴールドはテーブルの上で主張しすぎず馴染みます。当サイトの選定でのイチ押しです（レビュー評価・レビュー件数・価格・ブランドから出す当サイト独自の総合スコアで選んでいます）。
 
 ## 早見表：段ごとの食べる順番と作法
 
