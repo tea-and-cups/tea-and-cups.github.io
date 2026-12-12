@@ -29,6 +29,12 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
      ※quality-reviewer依頼前にも同じチェックを実行する運用は変えない。
        ここでの再実行は、レビュー往復中のEditで内容が変わっている可能性が
        あるための最終確認である。
+     最後に、審査の記録（data/article-review.tsv）が今の本文にあるかを確かめる（D-0349）。
+     quality-reviewer が「公開可」を返したら、公開の前に
+       python site/scripts/record-article-review.py <slug> --kind new
+     を実行しておく。記録が無い・記録のあとに本文が変わったときは
+     「HELD_UNREVIEWED_ARTICLE: <slug>」を出して中断する（status・updated の変更は数えない）。
+     --dry-run では警告だけを出す（審査前の dry-run では出るのが正常）。
   3. output/articles/<slug>.md の status を published に書き換える
   4. site/src/content/posts/<slug>.md へコピーする（既存があれば上書き）
   5. コピーしたファイルと、public/images/<slug>/ 配下の未追跡画像を add し commit
@@ -91,6 +97,8 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
     3. python site/scripts/publish-article.py --revise <slug> --dry-run
        公開前チェック（Pin・SNS投稿文関連を除いた6本）と変更差分を確認する。
     4. quality-reviewer サブエージェントに変更箇所と前後の整合性を確認させる。
+       「公開可」が返ったら python site/scripts/record-article-review.py <slug> --kind revise を
+       実行する（title・description だけの変更も同じ。記録が無いと5が止まる・D-0349）。
     5. python site/scripts/publish-article.py --revise <slug>
        本番反映（コピー→git add→commit「revise: <slug>」→push）する。
 
@@ -189,6 +197,7 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
 """
 
 import difflib
+import hashlib
 import importlib.util
 import os
 import re
@@ -446,6 +455,74 @@ def set_updated(text, date_str):
         return None
     new_front = front[: um.start(2)] + date_str + front[um.end(2) :]
     return text[: m.start(1)] + new_front + text[m.end(1) :]
+
+
+# --- 記事の審査ゲート（D-0349） ------------------------------------------------
+
+# この日（日本時間）より前の実行ではゲートを無効にする。ゲートを止めたいときは先の日付にする。
+ARTICLE_REVIEW_START = "2026-12-13"
+ARTICLE_REVIEW_LEDGER = os.path.join(ROOT, "data", "article-review.tsv")
+ARTICLE_REVIEW_COLUMNS = ("slug", "kind", "date", "sha256")
+
+
+def article_review_hash(text):
+    """審査の記録とゲートの両方が使う、記事mdのハッシュ（このほかに同じ計算を書かない）。
+
+    対象は frontmatter を含む全文。公開処理が書き換える status・updated の行だけ固定値に置き換え、
+    改行を LF にそろえてから sha256 を取る。
+    """
+    text = text.replace("\r\n", "\n")
+    m = RE_FRONTMATTER.match(text)
+    if m:
+        front = RE_STATUS.sub("status: <STATUS>", m.group(1), count=1)
+        front = RE_UPDATED.sub("updated: <UPDATED>", front, count=1)
+        text = text[: m.start(1)] + front + text[m.end(1) :]
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_article_reviews(ledger=None):
+    """審査の台帳の行を [{列名: 値}, ...] で返す。台帳が無ければ空。"""
+    path = ledger or ARTICLE_REVIEW_LEDGER
+    if not os.path.isfile(path):
+        return []
+    rows = []
+    for line in read_text(path).splitlines():
+        cells = line.split("\t")
+        if len(cells) == len(ARTICLE_REVIEW_COLUMNS) and tuple(cells) != ARTICLE_REVIEW_COLUMNS:
+            rows.append(dict(zip(ARTICLE_REVIEW_COLUMNS, cells)))
+    return rows
+
+
+def check_article_review(slug, text, kind, dry_run, today, published_text=None, ledger=None):
+    """審査の記録（record-article-review.py）が今の本文にあるかを確かめる（D-0349）。
+
+    通すのは、開始日より前・改修で記事mdが公開済みと同一（updated 以外）・台帳にその slug の
+    今のハッシュと一致する行がある、のどれか。--dry-run は同じ表示を警告として出して通す
+    （審査の前に打つ dry-run では警告が出るのが正常）。台帳を読めないときは通さない。
+    戻り値: (通すか, 表示する行のリスト)。
+    """
+    if today < ARTICLE_REVIEW_START:
+        return True, ["  OK  審査の記録の確認（開始日 %s より前のため対象外）" % ARTICLE_REVIEW_START]
+    if published_text is not None and normalize_updated(text) == normalize_updated(published_text):
+        return True, ["  OK  審査の記録の確認（記事mdが公開済みと同じため対象外）"]
+    try:
+        recorded = [r for r in load_article_reviews(ledger) if r["slug"] == slug]
+        digest = article_review_hash(text)
+    except Exception as e:  # noqa: BLE001
+        reason = "審査の台帳を確かめられません（%s）" % e
+    else:
+        for row in recorded:
+            if row["sha256"] == digest:
+                return True, ["  OK  審査の記録の確認（%s・%s）" % (row["kind"], row["date"])]
+        if recorded:
+            reason = "審査の記録（最新 %s）のあとに記事mdが変わっています" % recorded[-1]["date"]
+        else:
+            reason = "審査の記録がありません"
+    return dry_run, [
+        "  %sHELD_UNREVIEWED_ARTICLE: %s" % ("【警告】" if dry_run else "", slug),
+        "      %s。quality-reviewer の「公開可」を得てから、次を実行してください" % reason,
+        "      python site/scripts/record-article-review.py %s --kind %s" % (slug, kind),
+    ]
 
 
 def out(text=""):
@@ -896,6 +973,12 @@ def _run_revise(rest_args):
     out("  商品リンク基準: 公開中の点数（%d点）以上（上限3）" % published_products)
     if not run_checks(slug, checks=revise_checks):
         return abort("公開前チェックに失敗したため、以降の処理（コピー・commit・push）は一切実行していません")
+    reviewed, review_lines = check_article_review(
+        slug, draft_text, "revise", dry_run, today_arg or today_jst(), published_text)
+    for line in review_lines:
+        out(line)
+    if not reviewed:
+        return abort("審査の記録が無いため、以降の処理（コピー・commit・push）は一切実行していません")
 
     out("3. 変更差分")
     out_lines(diff)
@@ -1798,6 +1881,14 @@ def _run(attempt):
     fix_quick_table_anchors(slug)
     if not run_checks(slug, attempt, checks=new_checks):
         return abort("公開前チェックに失敗したため、以降の処理（status書き換え・コピー・commit・push）は一切実行していません")
+    # 審査の記録の確認（D-0349）。アンカー自動付与の後の本文で照合する
+    reviewed, review_lines = check_article_review(
+        slug, read_text(draft_path), "new", dry_run, today_arg or today_jst())
+    for line in review_lines:
+        out(line)
+    if not reviewed:
+        attempt["failed_check"] = "article-review"
+        return abort("審査の記録が無いため、以降の処理（status書き換え・コピー・commit・push）は一切実行していません")
 
     # 3. status書き換え
     status, err = current_status(draft_path)
