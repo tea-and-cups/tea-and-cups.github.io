@@ -40,6 +40,7 @@ publish-article.py --prepare-revise＝既存記事の改修の着手。D-0268）
   python site/scripts/record-lesson.py check
   python site/scripts/record-lesson.py weekly
   python site/scripts/record-lesson.py resolve --id L001 --status fixed
+  python site/scripts/record-lesson.py set-category --id L001 --category video
 
 終了コード: 0=正常 / 1=入力エラー（不正カテゴリ・40字超・summaryのタブ/改行混入・
   存在しないID・処遇済み項目へのresolve・セッション上限超過・bumpの--detail未指定・
@@ -55,7 +56,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 LESSONS_FILE = os.path.join(ROOT, "data", "lessons.tsv")
 SESSION_FILE = os.path.join(ROOT, "data", "lessons-session.txt")
 
-# カテゴリはこの9種類に固定する。増減はここでのみ行い、スクリプト側で弾く。
+# カテゴリはこの10種類に固定する。増減はここでのみ行い、スクリプト側で弾く。
 CATEGORIES = (
     "article-writing",
     "product-research",
@@ -65,6 +66,7 @@ CATEGORIES = (
     "publish",
     "script-bug",
     "external-service",
+    "video",
     "other",
 )
 STATUSES = ("active", "pending", "fixed", "accepted")
@@ -343,8 +345,8 @@ def cmd_list(args):
     if category:
         if category not in CATEGORIES:
             print(
-                "エラー: カテゴリ '%s' は定義されていません。使えるのは次の9種類です:\n  %s"
-                % (category, " / ".join(CATEGORIES)),
+                "エラー: カテゴリ '%s' は定義されていません。使えるのは次の%d種類です:\n  %s"
+                % (category, len(CATEGORIES), " / ".join(CATEGORIES)),
                 file=sys.stderr,
             )
             return 1
@@ -475,8 +477,8 @@ def next_id(rows):
 def cmd_add(args):
     if args.category not in CATEGORIES:
         print(
-            "エラー: カテゴリ '%s' は定義されていません。使えるのは次の9種類です:\n  %s"
-            % (args.category, " / ".join(CATEGORIES)),
+            "エラー: カテゴリ '%s' は定義されていません。使えるのは次の%d種類です:\n  %s"
+            % (args.category, len(CATEGORIES), " / ".join(CATEGORIES)),
             file=sys.stderr,
         )
         return 1
@@ -666,6 +668,32 @@ def cmd_resolve(args):
     return 0
 
 
+def cmd_set_category(args):
+    """既存の教訓のカテゴリだけを変える（D-0350）。status・count・日付・details は触らない。
+    lessons.tsv を手で直接編集せず、カテゴリの付け替えはこのサブコマンドで行う。"""
+    if args.category not in CATEGORIES:
+        print(
+            "エラー: カテゴリ '%s' は定義されていません。使えるのは次の%d種類です:\n  %s"
+            % (args.category, len(CATEGORIES), " / ".join(CATEGORIES)),
+            file=sys.stderr,
+        )
+        return 1
+    rows = load_rows()
+    target = None
+    for row in rows:
+        if row.get("id", "").strip().upper() == args.id.strip().upper():
+            target = row
+            break
+    if target is None:
+        print("エラー: ID '%s' は lessons.tsv に存在しません。" % args.id, file=sys.stderr)
+        return 1
+    before = target.get("category", "")
+    target["category"] = args.category
+    save_rows(rows)
+    print("カテゴリ変更: %s  %s -> %s" % (target.get("id", ""), before, args.category))
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="教訓リストの記録・照会（D-0163）")
     sub = parser.add_subparsers(dest="command")
@@ -695,6 +723,10 @@ def build_parser():
     p_resolve.add_argument("--id", required=True)
     p_resolve.add_argument("--status", required=True, choices=list(RESOLVED_STATUSES))
 
+    p_setcat = sub.add_parser("set-category", help="既存の教訓のカテゴリを付け替える（D-0350）")
+    p_setcat.add_argument("--id", required=True)
+    p_setcat.add_argument("--category", required=True)
+
     return parser
 
 
@@ -707,6 +739,7 @@ COMMANDS = {
     "check": cmd_check,
     "weekly": cmd_weekly,
     "resolve": cmd_resolve,
+    "set-category": cmd_set_category,
 }
 
 
