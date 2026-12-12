@@ -19,7 +19,7 @@ r"""Growth Agent の「元に戻せる実験」の台帳 data/experiments.tsv �
   python site/scripts/experiments.py start <EX-NNNN>
   python site/scripts/experiments.py measure --week-end YYYY-MM-DD --out <ディレクトリ>
   python site/scripts/experiments.py judge <EX-NNNN> 継続|戻し|延長 --reason "<根拠>" [--d D-NNNN]
-  python site/scripts/experiments.py judge-due --week-end YYYY-MM-DD [--status <experiments-status.json>]
+  python site/scripts/experiments.py judge-due --week-end YYYY-MM-DD [--status <experiments-status.json>] [--dry-run]
   python site/scripts/experiments.py standardize <EX-NNNN> --d D-NNNN
 
 adopt: 監査の「## 新しい実験の提案」節の ```tsv ブロックから、指定した提案番号の行だけを台帳へ足す。
@@ -38,7 +38,8 @@ measure: experiments-status.json・pin-14d.json・sns-posts-7d.json を --out �
   比較は中央値: ピン=範囲内のピンと開始日より前の同じ枚数のピン／X・Threads=範囲内の投稿と開始前14日の
   投稿／CTR=同じページの開始前28日と開始後28日。
   X の記事なし投稿（data/x-standalone-posted.tsv の予約済みの postId と Buffer の投稿IDが一致するもの・D-0294）は、
-  どの実験でも x-impr-7d・threads-views-7d の前・後から除く（ほかの投稿文の実験を汚さないため）。
+  対象が x-standalone の実験を除くすべての実験で、x-impr-7d・threads-views-7d の前・後から除く（ほかの投稿文の実験を
+  汚さないため）。対象が x-standalone の実験は逆に、前・後とも記事なし投稿だけを数える（期間の決め方は同じ）。
   sns-posts-7d.json には残し、post_id と standalone: true を付ける（監査が参考に読む）。
   動画の投稿（data/video-buffer-posted.tsv の postId と一致するもの・D-0298）も同じく前・後から除き、
   sns-posts-7d.json には video: true を付けて残す。
@@ -58,6 +59,10 @@ judge-due: 判定日が --week-end 以前の実行中の行（継続判定済み
   judge と同じ処理で記録する（根拠「中央値 前X 後Y 件数n/m」）。--status があればその判定案を使う（週次 gateway が
   監査の有効判定のあとに呼ぶ）。ルール型の戻しは「RULE_REVERT_NEEDED EX-NNNN」を出す（コードは窓口の指示で戻す）。
   同じ週末日で記録済みの行（根拠に「judge-due（週末日 …）」がある）は飛ばす（gateway の再実行に備える）。
+  --week-end は「判定した日」。週次の gateway は対象週の末日ではなく、週次を実行した日（日本時間）を渡す
+  （対象週の翌週以降に判定日が来る実験を、次の週次まで1〜2週待たせないため・D-0346）。根拠の「週末日」は
+  従来の名称のまま、この日付が入る。--status を使うときは、その week_end も同じ日でなければ拒否する。
+  --dry-run は判定対象の一覧（JUDGE_DUE_TARGET）だけを出す。集計（通信）も台帳の書き込みもしない。
 
 生成スクリプトから設定値を読む口は active_setting()（import して使う）。
 
@@ -129,6 +134,7 @@ METRICS_TIMEOUT_SEC = 300
 SITE_POSTS_RE = re.compile(r"/posts/([^/?#]+)/?")
 PIN_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-pin-(\d+)-")
 JST = dt.timezone(dt.timedelta(hours=9))
+STANDALONE_TARGET = "x-standalone"   # この対象の実験だけ、X の記事なし投稿を集計する（ほかは除く）
 METRIC_CHANNEL = {"x-impr-7d": "twitter", "threads-views-7d": "threads"}
 VIEW_METRIC = {"twitter": "impressions", "threads": "views"}
 REACTION_METRICS = ("reactions", "comments", "reposts", "quotes")
@@ -553,10 +559,11 @@ def _due_reason(entry, week_end):
     return text
 
 
-def cmd_judge_due(week_end, status_path=None, today=None, pin_tsv=None):
+def cmd_judge_due(week_end, status_path=None, today=None, pin_tsv=None, dry_run=False):
     """判定日（week_end 以前）に達した実行中の行へ、measure の判定案をそのまま judge と同じ処理で記録する。
     status_path（measure が書いた experiments-status.json）を渡すとその判定案を使い、無ければその場で集計する。
-    ルール型の戻しは RULE_REVERT_NEEDED を出す（コードを戻すのは窓口の指示で行う）。"""
+    ルール型の戻しは RULE_REVERT_NEEDED を出す（コードを戻すのは窓口の指示で行う）。
+    week_end は判定した日（D-0346）。dry_run は対象の一覧だけを出し、集計も台帳の書き込みもしない。"""
     rows = load_ledger()
     marker = "judge-due（週末日 %s）" % week_end.isoformat()
     due = [r for r in rows if r["状態"] == "実行中" and not r["判定"].startswith("継続")
@@ -567,6 +574,11 @@ def cmd_judge_due(week_end, status_path=None, today=None, pin_tsv=None):
         due.remove(row)
     if not due:
         print("JUDGE_DUE_NONE week_end=%s（判定日に達した実行中の実験なし）" % week_end)
+        return 0
+    if dry_run:
+        for row in due:
+            print("JUDGE_DUE_TARGET %s\t判定日 %s\t%s\t%s" % (row["実験ID"], row["判定日"], row["対象"], row["主指標"]))
+        print("JUDGE_DUE_DRY_RUN week_end=%s targets=%d（集計・台帳の書き込みはしていない）" % (week_end, len(due)))
         return 0
     if status_path:
         with open(status_path, "r", encoding="utf-8") as handle:
@@ -905,9 +917,12 @@ def _measure_posts(row, posts, week_end):
     mature_end = week_end - dt.timedelta(days=SNS_MATURE_DAYS)
     before_lo = start - dt.timedelta(days=SNS_BEFORE_DAYS)
     before, after = [], []
+    standalone_only = row["対象"] == STANDALONE_TARGET
     for post in posts:
-        if post.get("service") != channel or post.get("standalone") or post.get("video"):
-            continue   # 記事なし投稿・動画の投稿は前・後とも除く（どの実験でも）
+        if post.get("service") != channel or post.get("video"):
+            continue   # 動画の投稿は前・後とも除く（どの実験でも）
+        if bool(post.get("standalone")) != standalone_only:
+            continue   # 対象 x-standalone は記事なし投稿だけ、それ以外は記事なし投稿を前・後とも除く（D-0294）
         day = _sent_date(post)
         if day is None:
             continue
@@ -919,7 +934,8 @@ def _measure_posts(row, posts, week_end):
                 continue
             if _text_has_slug(post.get("text"), terms):
                 after.append(views)
-    return {"unit": "%s の投稿1件の%s（取得時点の値）" % (channel, VIEW_METRIC[channel]),
+    return {"unit": "%s の%s1件の%s（取得時点の値）" % (channel, "記事なし投稿" if standalone_only else "投稿",
+                                                      VIEW_METRIC[channel]),
             "before": {"median": _median(before), "count": len(before),
                        "window": [before_lo.isoformat(), (start - dt.timedelta(days=1)).isoformat()]},
             "after": {"median": _median(after), "count": len(after),
@@ -1146,8 +1162,8 @@ def build_sns_posts(posts, week_end):
     return {"sent_window": [lo.isoformat(), hi.isoformat()],
             "rule": "送信日（日本時間）が週末日の13日前〜7日前の X・Threads 投稿。値は取得時点のもの"
                     "（views=X は impressions・Threads は views／reactions=reactions+comments+reposts+quotes）。"
-                    "standalone=true は X の記事なし投稿、video=true は動画の投稿（どちらも実験の集計からは"
-                    "除いている・参考）",
+                    "standalone=true は X の記事なし投稿（対象 x-standalone の実験だけが数え、ほかの実験の集計からは"
+                    "除いている）、video=true は動画の投稿（どの実験の集計からも除いている・参考）",
             "posts": out}
 
 
@@ -1231,6 +1247,7 @@ def build_parser():
     p = sub.add_parser("judge-due")
     p.add_argument("--week-end", required=True)
     p.add_argument("--status", default=None, help="measure が書いた experiments-status.json（任意）")
+    p.add_argument("--dry-run", action="store_true", help="判定対象の一覧だけを出す（集計も台帳の書き込みもしない）")
     p = sub.add_parser("standardize")
     p.add_argument("ex_id")
     p.add_argument("--d", required=True, help="標準化の D番号（D-NNNN）")
@@ -1254,7 +1271,7 @@ def main(argv=None):
             except ValueError:
                 raise ExperimentError("--week-end は YYYY-MM-DD: %s" % args.week_end)
             if args.command == "judge-due":
-                return cmd_judge_due(week_end, args.status)
+                return cmd_judge_due(week_end, args.status, dry_run=args.dry_run)
             return cmd_measure(week_end, args.out)
         if args.command == "judge":
             return cmd_judge(args.ex_id, args.verdict, args.reason, args.d)

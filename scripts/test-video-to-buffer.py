@@ -595,7 +595,7 @@ def test_measure(tmp):
             _post("P3", "2026-10-29", 200), _post("P4", "2026-10-30", 220)]
     videos = [_post("V1", "2026-10-27", 9000), _post("V3", "2026-10-29", 9000)]   # V3 は台帳に無い（印なし）
     row = {c: "" for c in ex.COLUMNS}
-    row.update({"実験ID": "EX-0003", "状態": "実行中", "種別": "ルール", "対象": "x-standalone",
+    row.update({"実験ID": "EX-0003", "状態": "実行中", "種別": "ルール", "対象": "post-text",
                 "範囲": "channel=twitter", "主指標": "x-impr-7d", "開始日": "2026-10-28",
                 "判定日": "2026-11-25", "延長": "0"})
     week_end = dt.date(2026, 11, 8)

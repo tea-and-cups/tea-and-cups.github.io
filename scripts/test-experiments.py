@@ -588,6 +588,35 @@ def main():
         check("gateway: judge-due が失敗しても例外にせず ok=false と【注意】を返す",
               not result["ok"] and result["returncode"] == 1 and "【注意】" in err.getvalue(), str(result))
 
+        # --- judge-due の基準日（D-0346）: 週次を実行した日。判定日の前日は対象0件・当日は対象に出る ---
+        saved_ledger = ledger_bytes()
+        due_row = dict.fromkeys(ex.COLUMNS, "")
+        due_row.update({"実験ID": "EX-0001", "状態": "実行中", "種別": "ルール", "対象": "search-ctr",
+                        "範囲": "slug=s-due", "主指標": "gsc-ctr-28d", "開始日": "2026-11-23", "判定日": "2026-12-21",
+                        "延長": "0"})
+        ex.save_ledger([due_row])
+        before = ledger_bytes()
+        outs = {}
+        for day in ("2026-12-20", "2026-12-21"):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ex.cmd_judge_due(dt.date.fromisoformat(day), None, dry_run=True)
+            outs[day] = (rc, buf.getvalue())
+        check("judge-due --dry-run: 基準日が判定日の前日（12-20）なら対象0件",
+              outs["2026-12-20"][0] == 0 and "JUDGE_DUE_NONE" in outs["2026-12-20"][1]
+              and "JUDGE_DUE_TARGET" not in outs["2026-12-20"][1], outs["2026-12-20"][1])
+        check("judge-due --dry-run: 基準日が判定日の当日（12-21）なら EX-0001 が対象に出る・台帳は変わらない",
+              outs["2026-12-21"][0] == 0 and "JUDGE_DUE_TARGET EX-0001" in outs["2026-12-21"][1]
+              and "JUDGE_DUE_DRY_RUN week_end=2026-12-21 targets=1" in outs["2026-12-21"][1] and ledger_bytes() == before,
+              outs["2026-12-21"][1])
+        Path(ex.LEDGER).write_bytes(saved_ledger)
+        jst = dt.timezone(dt.timedelta(hours=9))
+        check("gateway: 判定した日は実行日（日本時間）。対象週の末日より前にはしない",
+              gw._judge_due_date("2026-12-20", dt.datetime(2026, 12, 27, 8, 0, tzinfo=jst)) == "2026-12-27"
+              and gw._judge_due_date("2026-12-20", dt.datetime(2026, 12, 26, 23, 30, tzinfo=dt.timezone.utc))
+              == "2026-12-27"
+              and gw._judge_due_date("2026-12-20", dt.datetime(2026, 12, 19, 8, 0, tzinfo=jst)) == "2026-12-20")
+
         # --- 絞り込んだ値（EX-0004 の image-style・EX-0005 の post-text・D-0317） ---
         ex.NARROW_EXPERIMENTS = real_narrow
         md_dir = Path(tmp) / "pins-md"
@@ -696,10 +725,41 @@ def main():
         check("EX-0001〜0003 型（pin-hook）の判定案は全体の値のまま・項目も増えない",
               (d["proposal"], "narrowed" not in d, "whole_proposal" not in d) == ("戻し", True, True), str(d))
         d2 = st_n["EX-0008"]
-        check("EX-0001〜0003 型（x-standalone）の判定案は全体の値のまま・項目も増えない",
-              (d2["proposal"], "narrowed" not in d2, "whole_proposal" not in d2) == ("戻し", True, True), str(d2))
+        check("EX-0001〜0003 型（x-standalone）は絞り込みの項目が増えない・記事なし投稿が無ければ0件の扱い（延長）",
+              (d2["proposal"], "narrowed" not in d2, "whole_proposal" not in d2) == ("延長", True, True), str(d2))
         check("実験IDと対象が合わない行（EX-0004 の対象が x-standalone）は絞り込まない",
               ex._narrow_condition(dict(row_zero, 対象="x-standalone")) is None)
+        # --- 対象 x-standalone だけ記事なし投稿を数える（ほかの対象は今までどおり除く・動画はどちらでも除く） ---
+        def flagged(post, **flags):
+            return dict(post, **flags)
+
+        sa_posts = ([_post("twitter", dt.date(2026, 8, 20), 100, "リンク前1"), _post("twitter", dt.date(2026, 8, 21), 100, "リンク前2")]
+                    + [flagged(_post("twitter", dt.date(2026, 8, 22), 6, "単独前1"), standalone=True),
+                       flagged(_post("twitter", dt.date(2026, 8, 23), 8, "単独前2"), standalone=True),
+                       flagged(_post("twitter", dt.date(2026, 8, 24), 7, "単独前3"), standalone=True)]
+                    + [_post("twitter", dt.date(2026, 9, 3), 300, "リンク後1"), _post("twitter", dt.date(2026, 9, 4), 500, "リンク後2")]
+                    + [flagged(_post("twitter", dt.date(2026, 9, 5), 20, "単独後1"), standalone=True),
+                       flagged(_post("twitter", dt.date(2026, 9, 6), 40, "単独後2"), standalone=True),
+                       flagged(_post("twitter", dt.date(2026, 9, 7), 90, "単独後3"), standalone=True),
+                       flagged(_post("twitter", dt.date(2026, 9, 30), 999, "単独・7日未満"), standalone=True)]
+                    + [flagged(_post("twitter", dt.date(2026, 8, 25), 777, "動画前"), video=True),
+                       flagged(_post("twitter", dt.date(2026, 9, 8), 888, "動画後"), video=True)]
+                    + [flagged(_post("threads", dt.date(2026, 9, 5), 555, "threads単独扱い"), standalone=True)])
+        d_sa, _b, _a = ex._measure_posts(led("EX-0020", "x-standalone", "channel=twitter", "x-impr-7d"), sa_posts, WEEK_END)
+        check("x-standalone: 前・後とも記事なし投稿だけ（前 6・7・8 → 中央値7／後 20・40・90 → 中央値40。リンク付き・動画・7日未満・threads は入らない）",
+              (d_sa["before"]["count"], d_sa["before"]["median"], d_sa["after"]["count"], d_sa["after"]["median"])
+              == (3, 7, 3, 40), str(d_sa))
+        check("x-standalone: 期間の決め方は同じ（前=開始前14日・後=開始日〜週末日の7日前）・単位に「記事なし投稿」が出る",
+              (d_sa["before"]["window"], d_sa["after"]["window"]) == (["2026-08-19", "2026-09-01"], ["2026-09-02", "2026-09-23"])
+              and "記事なし投稿" in d_sa["unit"], str(d_sa))
+        d_link, _b, _a = ex._measure_posts(led("EX-0021", "post-text", "channel=twitter", "x-impr-7d"), sa_posts, WEEK_END)
+        check("x-standalone 以外（post-text）は今までどおり記事なし投稿・動画を除く（前 100・100／後 300・500）",
+              (d_link["before"]["count"], d_link["before"]["median"], d_link["after"]["count"], d_link["after"]["median"])
+              == (2, 100, 2, 400) and "記事なし投稿" not in d_link["unit"], str(d_link))
+        check("x-standalone の実験は絞り込みの対象にならず、判定案は記事なし投稿の前後（後40＞前7 → 継続）で決まる",
+              ex.build_status([led("EX-0020", "x-standalone", "channel=twitter", "x-impr-7d")], WEEK_END, {}, sa_posts, [])[0][0]
+              ["proposal"] == "継続")
+
         due = ex._due_reason(a, WEEK_END)
         check("judge-due の根拠: 絞り込んだ値が本体・「；参考: 全体 中央値 前2800 後140」が残る",
               "中央値 前1400 後4200 件数2/2" in due and due.endswith("；参考: 全体 中央値 前2800 後140"), due)

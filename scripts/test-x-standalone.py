@@ -287,10 +287,11 @@ def test_measure_exclusion(tmp):
         week_end = dt.date(2026, 11, 8)
         experiments, _pending, _pins, got_posts, source, _w = ex.collect([row], week_end, os.path.join(tmp, "none.tsv"))
         entry = experiments[0]
-        check("measure: 記事なし投稿を後の集計から除く（後=2件・中央値210）",
-              entry["after"]["count"] == 2 and entry["after"]["median"] == 210, entry["after"])
-        check("measure: 前の集計は2件（中央値110）", entry["before"]["count"] == 2 and entry["before"]["median"] == 110,
-              entry["before"])
+        # 対象が x-standalone の実験だけは、記事なし投稿だけを前・後に数える（リンク付き P1〜P4 は入らない）
+        check("measure: 対象 x-standalone は後に記事なし投稿だけを数える（後=1件・中央値5000）",
+              entry["after"]["count"] == 1 and entry["after"]["median"] == 5000, entry["after"])
+        check("measure: 対象 x-standalone の前は記事なし投稿が無いので0件", entry["before"]["count"] == 0
+              and entry["before"]["median"] is None, entry["before"])
         check("measure: buffer の取得元に記事なし投稿の件数", source.get("standalone_posts") == 1, source)
         sns = ex.build_sns_posts(got_posts, week_end)
         marked = [p for p in sns["posts"] if p["standalone"]]
@@ -299,8 +300,12 @@ def test_measure_exclusion(tmp):
         # 対象が x-standalone 以外の実験でも同じに除く
         row2 = dict(row, 実験ID="EX-0004", 対象="post-text")
         experiments, *_ = ex.collect([row2], week_end, os.path.join(tmp, "none.tsv"))
-        check("measure: x-standalone 以外の実験でも記事なし投稿を除く", experiments[0]["after"]["count"] == 2,
+        check("measure: x-standalone 以外の実験は記事なし投稿を後の集計から除く（後=2件・中央値210）",
+              experiments[0]["after"]["count"] == 2 and experiments[0]["after"]["median"] == 210,
               experiments[0]["after"])
+        check("measure: x-standalone 以外の実験の前は2件（中央値110）",
+              experiments[0]["before"]["count"] == 2 and experiments[0]["before"]["median"] == 110,
+              experiments[0]["before"])
     finally:
         ex.X_STANDALONE_LEDGER, ex.fetch_sent_posts = saved_ledger, saved_fetch
 

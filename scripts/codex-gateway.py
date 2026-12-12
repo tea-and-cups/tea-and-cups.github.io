@@ -99,9 +99,11 @@
   採用済みの指示（GD）の遵守確認はしない。growth/ledger/adopted-directives.tsv は凍結し、読まない。
   月次も Codex を呼ぶ前に experiments.py measure（週末日=対象月の末日）と gsc-page-28d.json（対象月の
   末日で終わる28日）を growth/inputs/monthly-<対象月>/ へ置く。週次はまとめが「有効」と判定されたあとに
-  experiments.py judge-due --week-end <--until> --status <入力の experiments-status.json> を呼び、
-  結果（標準出力の行・RULE_REVERT_NEEDED の実験ID）を成功時 JSON の judge_due に載せる。judge-due が
-  失敗しても監査の成否は変えない（【注意】を出し、judge_due.ok=false で返す）。
+  experiments.py judge-due --week-end <判定した日> を呼び、結果（標準出力の行・RULE_REVERT_NEEDED の実験ID）を
+  成功時 JSON の judge_due に載せる。判定した日は --until ではなく週次を実行した日（日本時間・D-0346。
+  --until より前にはしない）。--until と同じ日のときだけ入力の experiments-status.json を --status で渡し、
+  違う日のときは judge-due がその日で集計し直す（status の week_end と --week-end が違うと拒否されるため）。
+  judge-due が失敗しても監査の成否は変えない（【注意】を出し、judge_due.ok=false で返す）。
   まとめのプロンプトの {{SINCE}}／{{UNTIL}} には対象期間を入れる。
 
 月次の入力の自動生成（2026-11-01・--mode monthly のみ）:
@@ -146,7 +148,7 @@ import subprocess
 import sys
 import time
 import tomllib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # --- 用途 → 方式のルーティング表（将来の用途追加はここへ1行足す） ---
@@ -2435,11 +2437,20 @@ def _prepare_monthly_inputs(input_dir, year_month):
     return files
 
 
+def _judge_due_date(until_date, now=None):
+    """週次の judge-due に渡す「判定した日」（D-0346）。週次を実行した日（日本時間）。--until（対象週の末日）より
+    前にはしない。対象週の末日で判定すると、判定日が対象週の翌週以降に来る実験が次の週次まで1〜2週待たされる。"""
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=9)))
+    return max(now.strftime("%Y-%m-%d"), until_date)
+
+
 def _run_judge_due(until_date, status_path):
     """experiments.py judge-due を呼び、結果を成功時 JSON の judge_due 用に返す（S-0027 ②）。
+    until_date は判定した日（週次では _judge_due_date の値）。status_path は、その週末日（week_end）が同じ
+    experiments-status.json のときだけ渡す（違うと judge-due が拒否する）。None・無いファイルなら渡さない。
     失敗しても監査の成否は変えない（【注意】を出して ok=false で返す）。"""
     cmd = [sys.executable, str(EXPERIMENTS_SCRIPT), "judge-due", "--week-end", until_date]
-    if status_path.is_file():
+    if status_path is not None and status_path.is_file():
         cmd += ["--status", str(status_path)]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -3506,7 +3517,9 @@ def run_growth_audit(purpose, prompt_file, output_file, model_override=None,
     # 週次は監査が有効と判定されたあとに、判定日が来た実験の判定案を台帳へ記録する（S-0027 ②）。
     judge_due = None
     if mode == "weekly":
-        judge_due = _run_judge_due(until, _input_dir_for_output(target) / "experiments-status.json")
+        judge_date = _judge_due_date(until)
+        judge_due = _run_judge_due(
+            judge_date, _input_dir_for_output(target) / "experiments-status.json" if judge_date == until else None)
 
     ok_parts = sum(1 for r in part_reports if r["status"] == "ok")
     skipped_parts = sum(1 for r in part_reports if r["status"] == "skipped")
