@@ -49,6 +49,10 @@
      判定・照合は check-fact-source.py の advice_like_sentences・advice_match が唯一の定義元（Cの
      post-x-standalone.py と共有）。--advance-pin の検査は advice_check=False で外せる
      （check-advance-pin-today.py が過去の日付を判定するときだけ使う）。
+  7. 薬剤を勧める投稿文の注意書き（L154・ピン542以降）: ピンから作る X・Threads の投稿文（組み立ては
+     post-pins-to-buffer.py）に漂白剤類の語があるのに、製品の表示・説明書の注意が無いものはNG。
+     画像の文字・Pinterest の説明文は対象外。語の一覧と判定は check-fact-source.py の
+     chemical_caution_hits（post-x-standalone.py と共有）。先行ピン・差し替えピンのモードでも見る。
 
 先行ピンのモード（--advance-pin <ピン番号>・D-0256・D-0275）:
   先行ピン（ピンmdに「- 先行ピン作成日:」行があるもの）は既存記事へ足す1枚で、台帳に行を
@@ -510,6 +514,68 @@ def survey_advice(first, last):
             print("  ピン%d（%s）%s「%s」: %s" % (num, slug, label, text, reason))
 
 
+# 薬剤を勧める投稿文の注意書き（L154）。判定・語の一覧は check-fact-source.py の chemical_caution_hits が
+# 唯一の定義元。対象はピンから作る X・Threads の投稿文で、画像の文字と Pinterest の説明文は見ない。
+# 送信済みのピンを止めないため、実装した時点の次の番号（542）以降だけを対象にする。
+CHEM_FROM_PIN = 542
+_BUFFER_CACHE = []
+
+
+def pin_sns_texts(path, pin_num):
+    """ピンmd1枚から実際に送る X・Threads の投稿文を [(SNS名, 本文)] で返す。
+
+    組み立ては post-pins-to-buffer.py が正本（リンクなしの回は説明文の1文目だけが送られるため、
+    ピンmdの欄ではなく組み立てた本文を見る）。送らない側は含めない。
+    """
+    if not _BUFFER_CACHE:
+        spec = importlib.util.spec_from_file_location(
+            "post_pins_to_buffer", os.path.join(os.path.dirname(os.path.abspath(__file__)), "post-pins-to-buffer.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _BUFFER_CACHE.append(mod)
+    buffer_mod = _BUFFER_CACHE[0]
+    buffer_mod.PINS_DIR = os.path.dirname(os.path.abspath(path))
+    fields, reason = buffer_mod.parse_pin_file(os.path.basename(path))
+    if fields is None:
+        print("  （%s: 投稿文を組み立てられません（この内容では投稿されない）: %s）" % (os.path.basename(path), reason))
+        return []
+    texts = []
+    for service, label in (("twitter", "X"), ("threads", "Threads")):
+        text, _url_or_reason = buffer_mod.build_text(pin_num, fields, service)
+        if text is not None:
+            texts.append((label, text))
+    return texts
+
+
+def check_pin_chemical(files, heading, start=None):
+    """ピン%d以降の X・Threads の投稿文に、注意の無い薬剤の語が無いかを検査する。戻り値: NGメッセージのリスト。
+    対象のピンが無ければ何も表示しない（heading は対象があるときだけ出す）。"""
+    start = CHEM_FROM_PIN if start is None else start
+    targets = []
+    for path in files:
+        m = RE_PIN_NUMBER.search(os.path.basename(path))
+        if m and int(m.group(1)) >= start:
+            targets.append((path, int(m.group(1))))
+    if not targets:
+        return []
+    print()
+    print("=== %s. 薬剤を勧める投稿文の注意書き（L154・ピン%d以降） ===" % (heading, start))
+    ng_messages = []
+    for path, pin_num in targets:
+        name = os.path.basename(path)
+        for label, text in pin_sns_texts(path, pin_num):
+            hits = fs.chemical_caution_hits(text)
+            if hits:
+                message = fs.chemical_caution_message(hits)
+                print("  [NG] %s: %sの投稿文: %s" % (name, label, message))
+                ng_messages.append("%s: %sの投稿文: %s" % (name, label, message))
+    if ng_messages:
+        print("       " + fs.CHEM_FIX_HINT)
+    else:
+        print("  OK: 対象%d件の X・Threads の投稿文に、注意の無い薬剤の語なし" % len(targets))
+    return ng_messages
+
+
 def find_pin_files(slug):
     pattern = os.path.join(PINS_DIR, "*-%s-*.md" % slug)
     return sorted(glob.glob(pattern))
@@ -598,6 +664,7 @@ def check_advance_pin(pin_num, advice_check=True):
         print()
         print("=== 5. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
         ng.extend(check_pin_advice(entry["slug"], files=[path], published_first=True))
+    ng.extend(check_pin_chemical([path], "6"))
     return ng
 
 
@@ -785,6 +852,7 @@ def main():
     print()
     print("=== 6. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
     ng.extend(check_pin_advice(slug, files=pin_files, published_first=False))
+    ng.extend(check_pin_chemical(pin_files, "7"))
 
     print()
     if ng:

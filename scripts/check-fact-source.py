@@ -1111,6 +1111,46 @@ def advice_like_sentences(fields):
     return out
 
 
+# --- 薬剤を勧める投稿文の注意書き（L154） -------------------------------------------
+# 漂白剤類の使用を勧める X・Threads の投稿文に、製品の表示・説明書に従う旨が無いと投稿前に止める。
+# 語の一覧と判定はここだけに置き、check-pin-image-style.py（ピン由来の投稿文）と
+# post-x-standalone.py（X単独投稿）が共用する。
+CHEM_WORDS = ("漂白", "塩素", "ハイター", "過炭酸")
+CHEM_CAUTION_WORDS = ("表示", "説明書")
+CHEM_FIX_HINT = "直し方: 「製品の表示どおりに」のように、製品の表示・説明書に従う旨を同じ投稿文に足す"
+# 薬剤の語の直後がこの形なら、使わないことを勧めているだけなので数えない（語の後ろに当てる）
+RE_CHEM_NOT_USE = re.compile(
+    r"(?:系|剤|の?漂白剤|類|など|タイプ|の使用)*(?:(?:や|と|・)[^。、！？!?\nでにはを]{1,10}?)?"
+    r"(?:(?:は|を|も)、?[ 　]*(?:[^。、！？!?\n]{0,12}?(?:には|では|に))?)?"
+    r"(?:使わない(?!と)|使わず|使いません|使えない|使えません|使用しない|使用せず|使用しません|使用を避け|"
+    r"避け(?=る|ます|て|ましょう|たい|、|。|！|!|\s|$)|控え(?!め)|使用禁止|禁止|不使用|不可|不要|NG|"
+    r"(?:使う|使用する)と[^。！？!?\n]{0,15}?(?:の原因にな|傷(?:む|みます|める|めます)|"
+    r"(?:変色|劣化|傷み|はがれ)[^。\n]{0,6}?(?:おそれ|恐れ|ことがあ)))")
+
+
+def chemical_caution_hits(text):
+    """投稿文1件のうち、注意の語が無いまま使用を勧めている薬剤の語を返す（問題が無ければ空）。
+
+    URLとハッシュタグは見ない。注意の語（CHEM_CAUTION_WORDS）が投稿文のどこかにあれば空。
+    「無漂白」と、直後が使わないことを表す形（RE_CHEM_NOT_USE）の語は数えない。
+    """
+    plain = RE_ADVICE_HASHTAG.sub("", RE_URL.sub(" ", text or ""))
+    if any(w in plain for w in CHEM_CAUTION_WORDS):
+        return []
+    hits = []
+    for word in CHEM_WORDS:
+        for m in re.finditer(re.escape(word), plain):
+            if not plain[:m.start()].endswith("無") and not RE_CHEM_NOT_USE.match(plain, m.end()):
+                hits.append(word)
+                break
+    return hits
+
+
+def chemical_caution_message(hits):
+    return ("薬剤の注意書き: 「%s」があるのに、製品の表示・説明書の注意が同じ投稿文に無い"
+            % "」「".join(hits))
+
+
 def article_advice_infos(path, slug, dispositions=None):
     """記事の全ブロック（同じ本文は1件）を [{line, hash, head, text, candidate, cleared}] で返す。
 

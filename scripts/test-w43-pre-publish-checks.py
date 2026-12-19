@@ -23,6 +23,8 @@ r"""W43監査の採用指示で足した公開前チェックの再発防止テ�
     運転・年齢）と述語「気をつけ」・ノンアルコールの説明の除外／check-pin-image-style.py のピン479以降の照合／
     post-x-standalone.py の材料の節→同じ記事の照合／check-advance-pin-today.py の過去の日の保護／既知の例
     （ピン411・XS-0025・XS-0008・XS-0036・russian-tea-jam-nomikata の69行目前後）
+  L 薬剤を勧める投稿文の注意書き（L154）: check-fact-source.py の chemical_caution_hits と、
+    check-pin-image-style.py（ピン542以降の X・Threads の投稿文）・post-x-standalone.py での適用
 
 本物の記事・ピン・台帳には触れない。A・C は一時ディレクトリにダミーを作り、B は判定関数へ
 ダミーの台帳と日付を渡す。一時ディレクトリは終了時に必ず消す。
@@ -1281,6 +1283,54 @@ def case_k(results, root):
         ap.verify_pin, ap.pin_images = keep_v, keep_i
 
 
+def case_l(results, root):
+    """薬剤を勧める投稿文の注意書き（L154）: X・Threads の投稿文に漂白剤類があり、表示・説明書の注意が無ければNG。"""
+    import contextlib, io
+    fs = _load("check-fact-source.py")
+    ps = _load("check-pin-image-style.py")
+    xs = _load("post-x-standalone.py")
+
+    def add(label, ok, detail=""):
+        results.append((label, bool(ok), str(detail)))
+
+    # ピン509が実際に送った1文目（リンクなしの回）
+    sent = "装飾のないものなら、磁器は酸素系漂白剤、ガラスは薄めた家庭用漂白剤。 #紅茶"
+    add("L: ピン509由来の投稿文 → NG（漂白）", fs.chemical_caution_hits(sent) == ["漂白"], fs.chemical_caution_hits(sent))
+    fixed = sent.replace("家庭用漂白剤。", "家庭用漂白剤を、製品の表示どおりに。")
+    add("L: 「製品の表示どおりに」を足した文 → OK", fs.chemical_caution_hits(fixed) == [], fs.chemical_caution_hits(fixed))
+    for text in ("金彩のあるカップに漂白剤は使わないでください。", "塩素系の漂白剤は避けます。",
+                 "金彩のある器には漂白剤を使わず、中性洗剤で洗います。",
+                 "金彩・銀彩のカップは、酸素系漂白剤を使うと変色・劣化の原因になることがあります。",
+                 "無漂白の紙のティーバッグです。"):
+        add("L: 使わないことを勧めるだけ・薬剤でない文 → OK「%s」" % text,
+            fs.chemical_caution_hits(text) == [], fs.chemical_caution_hits(text))
+    for text, word in (("塩素系は避け、酸素系漂白剤を使います。", "漂白"), ("ハイターでつけ置きすると落ちます。", "ハイター"),
+                       ("漂白剤を使わないと落ちない茶渋があります。", "漂白"), ("過炭酸ナトリウムでつけ置き。", "過炭酸")):
+        add("L: 使用を勧める文 → NG「%s」" % text, word in fs.chemical_caution_hits(text), fs.chemical_caution_hits(text))
+    plain = "ポットの茶渋は、中性洗剤で洗ってよくすすぎます。 #紅茶"
+    add("L: 薬剤の語が無い文 → OK", fs.chemical_caution_hits(plain) == [], fs.chemical_caution_hits(plain))
+
+    # ピンmd → 実際に送る投稿文 → 判定（開始ピン番号の境界）
+    pins = os.path.join(root, "l-pins")
+    pin_md = lambda desc: ("# ピンN: ダミー\n\n- 誘導先URL: https://kohaku-jikan.com/posts/l-dummy/\n\n"
+                           "## 投稿文\nタイトル: ダミー\n説明文: %s #紅茶\n- X用説明文: ダミーです。 #紅茶\n"
+                           "- Threads用問いかけ: お使いのポットはどれですか？\n" % desc)
+    _write(os.path.join(pins, "2031-01-01-pin-500-l-dummy-01.md"), pin_md("ダミーの説明文です。"))
+    # 2文目の「表示」は、リンクなしの回では送られないので注意に数えない
+    later = "磁器は酸素系漂白剤。ステンレスは材質の表示を確かめます。"
+    for num, start, expect in ((541, None, 0), (542, None, 2), (503, 503, 2), (503, 504, 0)):
+        path = os.path.join(pins, "2031-01-01-pin-%d-l-dummy-03.md" % num)
+        _write(path, pin_md(later))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ng = ps.check_pin_chemical([path], "6", start=start)
+        add("L: ピン%d・開始番号%d → NG %d件" % (num, start or ps.CHEM_FROM_PIN, expect), len(ng) == expect, ng)
+
+    add("L: X単独投稿（text_problems）の注意なし → NG",
+        any("薬剤の注意書き" in p for p in xs.text_problems(sent)), xs.text_problems(sent))
+    add("L: X単独投稿（text_problems）の注意あり → 薬剤の指摘なし",
+        not any("薬剤の注意書き" in p for p in xs.text_problems(fixed)), xs.text_problems(fixed))
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1298,6 +1348,7 @@ def main():
         case_i(results, root)
         case_j(results)
         case_k(results, root)
+        case_l(results, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     failed = 0

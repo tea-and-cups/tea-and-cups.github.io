@@ -56,6 +56,8 @@ r"""X の「記事なし投稿」（記事リンクもピン画像も付けな�
     ブロックに2文字の重なり（しきい値0.5）で照合する。先に材料の節のブロック、無ければ同じ記事のほかのブロック。
     材料の記事・見出しが今の記事に無い／どのブロックにも照合できない／照合したブロックが出典も処置も無い
     （未処置）はNG。直し方は「本文から助言の文を外す」。--post-upcoming も NG の件は送らない
+  - 薬剤の注意書き（L154）: 漂白剤類の語があるのに、表示・説明書の注意が本文に無いものは NG
+    （語の一覧と判定は check-fact-source.py の chemical_caution_hits）
   - ID（XS-NNNN）が他の件・他のファイルと重複しない。予定日がファイルの週（月〜日）に入る
 
 終了コード: 0=正常（送らなかった件があっても理由つきで0）/ 1=検査NG・createPost の拒否・入力不備 / 2=使い方
@@ -243,6 +245,9 @@ def text_problems(text, material=None, posts_dir=None):
     health = [w for w in HEALTH_WORDS if w in text]
     if health:
         problems.append("健康の断定語（%s）" % "・".join(health))
+    chemicals = fs.chemical_caution_hits(text)
+    if chemicals:
+        problems.append("%s。%s" % (fs.chemical_caution_message(chemicals), fs.CHEM_FIX_HINT))
     if material is not None:
         problems.extend(advice_problems(text, material, posts_dir))
     return problems
