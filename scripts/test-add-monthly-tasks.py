@@ -6,8 +6,9 @@ tasks.md（固定の内容・対象日は実日付と無関係な日付）に対
 そのまま呼び、書き込んだ後の内容で rotate-today-tasks.py の monthly_next_line()（MONTHLY_NEXT の
 選び方）をそのまま呼ぶ（テスト側で判定を再実装しない）。
 
-3つ目の群は、本物の docs/tasks.md を一時ディレクトリへ複製したものへ書き込み、本物が1バイトも
-変わっていないことを確かめる。4つ目の群は、採用済み指示の台帳 growth/ledger/adopted-directives.tsv が
+3つ目の群は、M番号の無い行を含む見本の tasks.md（固定の内容）へ書き込み、番号の決まり方と行の位置を
+確かめる。本物の docs/tasks.md の中身は判定に使わない（1バイトも変わっていないことだけを確かめる）。
+4つ目の群は、採用済み指示の台帳 growth/ledger/adopted-directives.tsv が
 凍結されて記録として残り、codex-gateway.py がそれを読まないこと（S-0027 ②で遵守確認を廃止）を確かめる
 （Codex・外部APIは起動せず、何も書き込まない）。一時ディレクトリは終了時に必ず消す。
 --adopt は台帳も一時ディレクトリへ向け（--ledger）、本物の data/monthly-queue.tsv が変わらないことも確かめる。
@@ -31,7 +32,7 @@ import tempfile
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 RUN_DATE = "2031-05-15"  # 実日付と無関係な対象日（ダミーの月マーカーは 2031-05）
-DUMMY_OPEN_SLUG = "zz-test-existing-open"  # 4群: 複製へ足す重複用ダミー行の slug
+DUMMY_OPEN_SLUG = "zz-test-existing-open"  # 4群: 見本にある重複照合用の行の slug
 
 HEADER = "Q番号\tタグ\tslug\tcategory\tGD番号\t内容\t対象指標\t根拠"
 QUEUE_ROWS = [
@@ -65,6 +66,13 @@ TASKS_MONTH_ROWS = (
     "- [ ] [M-1] [改修] 調査方法を直す（GD-0032・判定X）（exist-survey・how-to）\n"
     "- [ ] [M-2] [改修] 調査方法を直す（GD-0032・判定X）（exist-survey-b・tea-leaves）\n"
     "- [ ] [M-9] [新規記事執筆] 既にある新規記事の候補（exist-new・gift）\n"
+)
+# 手で足した行には M番号も（slug・category）も無いことがある（2026-12 の今月節に実例）
+UNNUMBERED_ROW = "- [ ] [改修] 番号の無い手書きの行（2031-05-01 調査）（上限外）"
+TASKS_SAMPLE_ROWS = (
+    "- [x] [M-4] [改修] 完了済みの改修（GD-0032・判定X）（done-a・how-to）\n"
+    + UNNUMBERED_ROW + "\n"
+    "- [ ] [M-5] [改修] 検証用の既存行（GD-0032・判定X）（%s・how-to）\n" % DUMMY_OPEN_SLUG
 )
 TASKS_TAIL = "\n## バックログ\n- [ ] ダミーのバックログ（other-slug・gift）\n"
 
@@ -122,8 +130,8 @@ def _month_section(rotate, text):
 
 
 def _ids(rows):
-    """各行の M番号（M-nn）を上から順に返す。"""
-    return ["M-" + row.split("[M-", 1)[1].split("]", 1)[0] for row in rows]
+    """各行の M番号（M-nn）を上から順に返す。M番号の無い行は「番号なし」。"""
+    return ["M-" + row.split("[M-", 1)[1].split("]", 1)[0] if "[M-" in row else "番号なし" for row in rows]
 
 
 def run_list_cases(module, root):
@@ -337,77 +345,43 @@ def run_adopt_cases(module, rotate, root):
     return results
 
 
-def run_real_copy_case(module, rotate, root):
-    """本物の docs/tasks.md の複製へ書き込み、本物が変わらないことと、複製の MONTHLY_NEXT を確かめる。"""
-    real = module.TASKS_MD
-    digest = _sha(real)
-    copy = os.path.join(root, "real-copy", "tasks.md")
-    os.makedirs(os.path.dirname(copy))
-    shutil.copyfile(real, copy)
-    lines = _read(copy).split("\n")
-    start, end = rotate.find_month_section(lines)
-    # 本物の中身に左右されないよう、複製の今月節の末尾に「slug と GD番号 を持つ未完了の行」を必ず1行足す（重複用のダミー）
-    last_task = max(i for i in range(start + 1, end) if lines[i].startswith("- ["))
-    dummy_top = max([int(n) for i in range(start + 1, end) for n in module.M_NUMBER_RE.findall(lines[i])] or [0])
-    lines.insert(last_task + 1, "- [ ] [M-%d] [改修] 検証用のダミー（重複の照合用）（GD-0032・判定X）（%s・how-to）"
-                 % (dummy_top + 1, DUMMY_OPEN_SLUG))
-    _write(copy, "\n".join(lines))
-    lines = _read(copy).split("\n")
-    start, end = rotate.find_month_section(lines)
-    month = next((rotate.MONTH_MARKER_RE.match(lines[i].strip()).group(1)
-                  for i in range(start + 1, end) if rotate.MONTH_MARKER_RE.match(lines[i].strip())), None)
-    open_rows = [row for row in module.month_rows(lines, start, end) if row["open"]]
-    numbers = [int(n) for i in range(start + 1, end) for n in module.M_NUMBER_RE.findall(lines[i])]
-    top = max(numbers) if numbers else 0
-    next_before = rotate.monthly_next_line(lines)
-
-    # Q-3 は、複製にある未完了行（slug と GD番号 を持つ最初の行）と同じ slug×GD番号 にする
-    existing = next((row for row in open_rows if row["slug"] == DUMMY_OPEN_SLUG and row["gds"]), None)
-    rows = list(QUEUE_ROWS)
-    rows[0] = "Q-1\t改修\tzz-test-new-safe\tteaware\tGD-0033\t検証用のダミー（上限外になる行）\tgsc-clicks-28d\t検証"
-    rows[4] = "Q-5\t新規記事執筆\tzz-test-new-article\tgift\t-\t検証用のダミー（新規記事）\tgsc-impr-28d\t検証"
-    if existing:
-        rows[2] = "Q-3\t改修\t%s\thow-to\t%s\t検証用のダミー（既存の行と重複）\tgsc-clicks-28d\t検証" % (
-            existing["slug"], sorted(existing["gds"])[0])
-    audit = os.path.join(root, "real-copy", "audit.md")
-    _write(audit, _audit(rows))
-
+def run_unnumbered_row_case(module, rotate, root):
+    """M番号の無い行がある今月節へ書き込み、番号・重複・位置・MONTHLY_NEXT を確かめる。
+    本物の docs/tasks.md は読み込む内容を判定に使わず、変わらないことだけを確かめる。"""
+    real_digest = _sha(module.TASKS_MD)
     real_ledger = module.LEDGER_TSV
     ledger_digest = _sha(real_ledger) if os.path.isfile(real_ledger) else None
-    code, out = _run(module, ["--adopt", "Q-1,Q-3,Q-5", "--from", audit, "--tasks", copy,
-                              "--ledger", os.path.join(root, "real-copy", "monthly-queue.tsv"),
-                              "--date", "%s-15" % month])
-    after = _read(copy).split("\n")
+    work = os.path.join(root, "unnumbered")
+    tasks = os.path.join(work, "tasks.md")
+    _write(tasks, _tasks(rows=TASKS_SAMPLE_ROWS))
+    next_before = rotate.monthly_next_line(_read(tasks).split("\n"))
+
+    rows = list(QUEUE_ROWS)
+    rows[2] = "Q-3\t改修\t%s\thow-to\tGD-0032\t既存の行と重複する改修\tgsc-clicks-28d\t検証" % DUMMY_OPEN_SLUG
+    audit = os.path.join(work, "audit.md")
+    _write(audit, _audit(rows))
+    code, out = _run(module, ["--adopt", "Q-1,Q-3,Q-5", "--from", audit, "--tasks", tasks,
+                              "--ledger", os.path.join(work, "monthly-queue.tsv"), "--date", RUN_DATE])
+    after = _read(tasks).split("\n")
     month_rows = _month_section(rotate, "\n".join(after))
     next_after = rotate.monthly_next_line(after)
-    new_exempt = "- [ ] [M-%d] [改修] 検証用のダミー（上限外になる行）（GD-0033）（zz-test-new-safe・teaware）（上限外）" % (top + 1)
-    new_article = "- [ ] [M-%d] [新規記事執筆] 検証用のダミー（新規記事）（zz-test-new-article・gift）" % (top + 2)
-    first_capped = next((row["text"] for row in open_rows if not row["exempt"]), None)
-    results = [
-        ("4-a. 本物の docs/tasks.md の複製（月マーカー %s・今月節の最大 M-%d）へ --adopt Q-1,Q-3,Q-5 → 終了コード0"
-         % (month, top), code == 0, "\n" + out.strip()),
-        ("4-b. M-%d（上限外）・M-%d が書かれ、新規記事の行は今月節の末尾" % (top + 1, top + 2),
-         new_exempt in month_rows and month_rows[-1] == new_article, ""),
-        ("4-c. 上限外の行は最初の「上限外でない未完了行」の直前（無ければ末尾側）",
-         first_capped is None or month_rows.index(new_exempt) + 1 == month_rows.index(first_capped),
-         "直後の行: %s" % (first_capped or "（該当なし）")),
+    return [
+        ("4-a. M番号の無い行がある今月節へ --adopt Q-1,Q-3,Q-5 → 終了コード0・追加2件・重複1件",
+         code == 0 and "ADD_MONTHLY_DONE 追加2件・重複で飛ばした1件" in out
+         and "重複のため飛ばしました ← Q-3" in out, "\n" + out.strip()),
+        ("4-b. slug を読めない行は注意として表示し、行はそのまま残る",
+         "slug を読めない未完了行があります" in out and month_rows.count(UNNUMBERED_ROW) == 1, ""),
+        ("4-c. M番号は番号のある行の最大（M-5）＋1から（M-6・M-7）。上限外の行は M-5 の直前・新規記事は末尾",
+         _ids(month_rows) == ["M-4", "番号なし", "M-6", "M-5", "M-7"], " → ".join(_ids(month_rows))),
+        ("4-d. MONTHLY_NEXT は書き込み前と同じ（先頭の M番号の無い上限外の行）",
+         next_before.startswith("MONTHLY_NEXT: " + UNNUMBERED_ROW) and next_after == next_before,
+         "前: %s\n      後: %s" % (next_before, next_after)),
+        ("4-e. 本物の docs/tasks.md は1バイトも変わっていない（sha256 一致）",
+         _sha(module.TASKS_MD) == real_digest, real_digest[:16]),
+        ("4-f. 本物の data/monthly-queue.tsv は変わっていない（無ければ作られていない）",
+         (_sha(real_ledger) if os.path.isfile(real_ledger) else None) == ledger_digest,
+         "存在する" if ledger_digest else "存在しない"),
     ]
-    if existing:
-        results.append(("4-d. 既存の未完了行と slug×GD番号 が同じ Q-3 は飛ばされる",
-                        "重複のため飛ばしました ← Q-3" in out and "ADD_MONTHLY_DONE 追加2件・重複で飛ばした1件" in out, ""))
-    # 既存の未完了の先頭が上限外の行なら MONTHLY_NEXT は変わらない。そうでなければ書き込んだ上限外の行になる。
-    head_exempt = bool(open_rows) and open_rows[0]["exempt"]
-    expected = next_before if head_exempt else "MONTHLY_NEXT: " + new_exempt
-    results.append(("4-e. 複製の MONTHLY_NEXT は%s" % ("書き込み前と同じ（既存の上限外の行が先頭）" if head_exempt
-                                                 else "書き込んだ上限外の行"),
-                    next_after.startswith(expected), "前: %s\n      後: %s" % (next_before, next_after)))
-    results.append(("4-f. 本物の docs/tasks.md は1バイトも変わっていない（sha256 一致）",
-                    _sha(real) == digest, digest[:16]))
-    results.append(("4-f2. 本物の data/monthly-queue.tsv は変わっていない（無ければ作られていない）",
-                    (_sha(real_ledger) if os.path.isfile(real_ledger) else None) == ledger_digest,
-                    "存在する" if ledger_digest else "存在しない"))
-    results.append(("4-g. 複製の今月節（書き込み後）の並び", True, " → ".join(_ids(month_rows))))
-    return results
 
 
 def run_growth_ledger_case():
@@ -497,11 +471,11 @@ def main():
         groups.append(("--list（ダミーの監査出力）", run_list_cases(module, root)))
         groups.append(("--adopt（ダミーの tasks.md・対象日 %s）と MONTHLY_NEXT の選び方" % RUN_DATE,
                        run_adopt_cases(module, rotate, root)))
-        groups.append(("本物の docs/tasks.md の複製への書き込み（本物は書き換えない）",
-                       run_real_copy_case(module, rotate, root)))
+        groups.append(("M番号の無い行を含む見本の tasks.md への書き込み",
+                       run_unnumbered_row_case(module, rotate, root)))
     finally:
         shutil.rmtree(root, ignore_errors=True)
-    groups.append(("後片付け", [("一時ディレクトリ（ダミーの監査出力・tasks.md・複製）を削除済み: %s" % root,
+    groups.append(("後片付け", [("一時ディレクトリ（ダミーの監査出力・tasks.md）を削除済み: %s" % root,
                             not os.path.exists(root), "")]))
     groups.append(("採用済み指示の台帳は凍結し、codex-gateway.py は読まない（Codex・外部APIは起動しない）",
                    run_growth_ledger_case()))
