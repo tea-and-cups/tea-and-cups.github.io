@@ -1,9 +1,9 @@
 ---
-title: ティーカップの選び方（素材・形・ブランド）
+title: ティーカップの選び方｜素材・形・ブランドをこの順に絞る3ステップ
 slug: teacup-erabikata-sozai-katachi-brand
 date: 2026-09-30
-updated: 2026-09-30
-description: ティーカップ選びに迷ったら、素材・形・ブランドの3つの軸で整理すると候補が絞りやすくなります。ボーンチャイナとガラスの違い、ティーカップとコーヒーカップの形の違い、主要ブランドの特徴を一覧し、より詳しい記事へもご案内します。
+updated: 2026-12-26
+description: ティーカップは、素材・形・ブランドの順に見ると候補を絞れます。ボーンチャイナとガラス、カップの形、主要ブランドの特徴を整理し、選ぶ順番を案内します。
 tags: [紅茶, ティーカップ, 選び方, 入門]
 hero: /images/teacup-erabikata-sozai-katachi-brand/hero.webp
 status: published
