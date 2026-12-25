@@ -15,6 +15,9 @@ r"""Pin画像を「SNS送信用の公開JPEG」へ変換して site/public/pin-i
   - 高さは変えず、幅を「高さ×0.75」まで左右均等に拡張して3:4にする。
     拡張部分は単色 #F7F1E8 で塗る。**切り取りは一切行わない**
     （上下に焼き込まれた見出し文言とCTA帯を欠けさせないため）
+    例外（D-0357）: 寒色背景の実験の範囲（make-image-prompt.py の cool_background_experiment_range＝
+    ピン563以降かつ COOL_BACKGROUND_EXPERIMENT_AUTO が True）は、左の帯を画像の左端、右の帯を右端の
+    画素の中央値の色で塗る。定数を False にすると帯の色も #F7F1E8 に戻る。番号は出力名 pin{番号}.jpg から読む
   - その後 1080×1440 へ LANCZOS でリサンプルし、JPEG quality=88 / optimize=True
 
 保持件数:
@@ -26,11 +29,12 @@ r"""Pin画像を「SNS送信用の公開JPEG」へ変換して site/public/pin-i
 正本（output/Pin-images/ のPNG）は読むだけで、一切変更しない。
 """
 
+import importlib.util
 import os
 import re
 import sys
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
@@ -67,6 +71,31 @@ def find_source(number):
     return os.path.join(SOURCE_DIR, matches[0]), matches
 
 
+_PROMPT_MODULE = None
+
+
+def prompt_module():
+    """寒色背景の実験の範囲の正本（make-image-prompt.py）を読み込む。"""
+    global _PROMPT_MODULE
+    if _PROMPT_MODULE is None:
+        spec = importlib.util.spec_from_file_location(
+            "make_image_prompt", os.path.join(SCRIPT_DIR, "make-image-prompt.py"))
+        _PROMPT_MODULE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_PROMPT_MODULE)
+    return _PROMPT_MODULE
+
+
+def pad_colors(rgb, dest_path):
+    """左右の帯の色を (左, 右) で返す。寒色背景の実験の範囲は画像の左右の端の画素の中央値（D-0357）。"""
+    match = OUTPUT_NAME_RE.match(os.path.basename(dest_path))
+    number = int(match.group(1)) if match else None
+    if not prompt_module().cool_background_experiment_range(number):
+        return PAD_COLOR, PAD_COLOR
+    width, height = rgb.size
+    return tuple(
+        tuple(ImageStat.Stat(rgb.crop((x, 0, x + 1, height))).median) for x in (0, width - 1))
+
+
 def convert(source_path, dest_path):
     """2:3のPNGを 3:4・1080×1440 のJPEGへ変換する。戻り値は (元寸法, 出力寸法, バイト数)。"""
     with Image.open(source_path) as image:
@@ -82,8 +111,11 @@ def convert(source_path, dest_path):
         rgb = image.convert("RGB")
         # 高さは変えず、幅だけ左右均等に広げる（切り取りは行わない）。
         padded_width = int(round(height * TARGET_ASPECT))
-        canvas = Image.new("RGB", (padded_width, height), PAD_COLOR)
-        canvas.paste(rgb, ((padded_width - width) // 2, 0))
+        left = (padded_width - width) // 2
+        left_color, right_color = pad_colors(rgb, dest_path)
+        canvas = Image.new("RGB", (padded_width, height), left_color)
+        canvas.paste(right_color, (left + width, 0, padded_width, height))
+        canvas.paste(rgb, (left, 0))
         resized = canvas.resize((OUTPUT_WIDTH, OUTPUT_HEIGHT), Image.LANCZOS)
         resized.save(dest_path, "JPEG", quality=JPEG_QUALITY, optimize=True)
 

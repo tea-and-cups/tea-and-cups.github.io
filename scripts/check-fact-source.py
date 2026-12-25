@@ -124,6 +124,11 @@
   X単独投稿（post-x-standalone.py）が共有する照合を置いた: advice_like_sentences（loose＝話題の語は単位のどこかに
   あればよく、述語は文ごと・疑問文は除く）・article_advice_infos・advice_match（文の2文字組が記事のブロックに
   含まれる割合 ADVICE_MATCH_THRESHOLD=0.5 以上で照合）。
+  2026-12-26（D-0357）: 送信側（ピン563以降・X単独投稿）だけ、1つの文にカフェインの語（RE_SEND_CAFFEINE）と摂取の注意の語
+  （RE_SEND_INTAKE）がある文も照合する（send_advice_sentences。述語・話題の語は問わない・疑問文は除く）。この文は、
+  照合したブロックが助言の候補でなくても出典URLか処置の記録を求める（advice_match の require_source）。--advice と
+  公開前チェックには入れず、ADVICE_TOPIC にも足さない。述語の「しょう」は生姜の「しょうが」には当てない
+  （「でしょうが」は当てる）。
 
 終了コード: 通常モード OK=0 / 違反あり=1、較正モードは常に0。--advice は OK=0 / 処置の無い候補あり=1、
   --advice-record は 記録=0 / 記録できない=1
@@ -926,7 +931,7 @@ ADVICE_TOPIC = re.compile(
     r"|アルコール|飲酒|お酒|運転|年齢")
 # 助言の述語（勧め・禁止・可否・判断・条件）。「気をつけ」は2026-11-29に足した（「運転の予定などに十分気をつけてください」）
 ADVICE_PREDICATE = re.compile(
-    r"ください|ましょう|しょう|ません|ない[でよ]?|ず[、。に]|ずに|避け|控え|おすすめ|お勧め|推奨|安心|大丈夫|無難|目安|おそれ|恐れ"
+    r"ください|ましょう|しょう(?!が)|でしょう|ません|ない[でよ]?|ず[、。に]|ずに|避け|控え|おすすめ|お勧め|推奨|安心|大丈夫|無難|目安|おそれ|恐れ"
     r"|注意|必要|できます|使えます|使える|向いて|適して|ように|ほうが|方が|守|防|以内|前に|てから|べき|基本|確認|確かめ"
     r"|しやす|にく[いく]|やすい|強い|弱い|NG|OK|可能|不可|します|ます$|気をつけ")
 # ノンアルコールの説明（ノンアル・アルコールなし・アルコール不使用・お酒を使わない／飲まない 等）。話題の語の判定の前に
@@ -1034,29 +1039,39 @@ def load_advice_dispositions(path=None):
     return rows
 
 
+def advice_disposal(cand, row, path, cache):
+    """ブロック1件が出典URLか処置の記録で通せるかを (通せるか, 注記) で返す（row は台帳の行か None）。
+
+    source の処置は、その出典URLが今も記事の本文にあるときだけ数える。
+    """
+    if row and row["disposition"] == "not_advice":
+        return True, None
+    if has_valid_source(cand["text"]):
+        return True, None
+    if row and row["disposition"] == "source":
+        if "sf" not in cache:
+            cache["sf"] = _source_fetched_module()
+            cache["urls"] = {cache["sf"].normalize(u)
+                             for u in cache["sf"].article_urls(split_frontmatter(io_read(path))[1])}
+        if cache["sf"].normalize(row["source_or_reason"]) in cache["urls"]:
+            return True, None
+        return False, "記録した出典URLが本文にありません"
+    return False, None
+
+
 def undisposed_advice(path, slug, dispositions=None):
     """処置の無い候補を返す。source の処置は、その出典URLが今も記事の本文にあるときだけ数える。
     本文が変わってハッシュが合わなくなった台帳の行は無視する（消さない）。
     同じブロックに出典URL（has_valid_source。アフィリエイトは数えない）があれば処置の記録を求めない（D-0329）。"""
     if dispositions is None:
         dispositions = load_advice_dispositions()
-    sf = None
-    body_urls = None
+    cache = {}
     out = []
     for cand in advice_candidates(path):
-        row = dispositions.get((slug, cand["hash"]))
-        if row and row["disposition"] == "not_advice":
+        ok, note = advice_disposal(cand, dispositions.get((slug, cand["hash"])), path, cache)
+        if ok:
             continue
-        if has_valid_source(cand["text"]):
-            continue
-        if row and row["disposition"] == "source":
-            if sf is None:
-                sf = _source_fetched_module()
-                body_urls = {sf.normalize(u) for u in sf.article_urls(split_frontmatter(io_read(path))[1])}
-            if sf.normalize(row["source_or_reason"]) in body_urls:
-                continue
-            cand = dict(cand, note="記録した出典URLが本文にありません")
-        out.append(cand)
+        out.append(dict(cand, note=note) if note else cand)
     return out
 
 
@@ -1090,24 +1105,53 @@ def advice_overlap(sentence, block_text):
     return len(a & advice_bigrams(block_text)) / len(a)
 
 
-def advice_like_sentences(fields):
-    """[(欄の名前, 本文)] から、助言らしい文を [(欄の名前, 文)] で返す（loose）。
+def _advice_clean_fields(fields):
+    """[(欄の名前, 本文)] からハッシュタグ・リンク・URLを除く。"""
+    return [(label, RE_ADVICE_HASHTAG.sub("", RE_MD_LINK_FULL.sub(" ", RE_URL.sub(" ", text or ""))))
+            for label, text in fields]
 
-    ハッシュタグ・リンク・URLは除く。話題の語がどの欄にも無ければ空。疑問文は対象にしない。
-    """
-    cleaned = []
-    for label, text in fields:
-        plain = RE_ADVICE_HASHTAG.sub("", RE_MD_LINK_FULL.sub(" ", RE_URL.sub(" ", text or "")))
-        cleaned.append((label, plain))
-    if not has_advice_topic("\n".join(p for _, p in cleaned)):
-        return []
+
+def _statement_sentences(cleaned):
+    """疑問文でない文を [(欄の名前, 文)] で、欄と本文の順に返す。"""
     out = []
     for label, plain in cleaned:
         for line in plain.split("\n"):
             for sentence in RE_SENTENCE_PARTS.findall(line):
                 sentence = sentence.strip()
-                if sentence and sentence[-1] not in "？?" and ADVICE_PREDICATE.search(sentence):
+                if sentence and sentence[-1] not in "？?":
                     out.append((label, sentence))
+    return out
+
+
+def advice_like_sentences(fields):
+    """[(欄の名前, 本文)] から、助言らしい文を [(欄の名前, 文)] で返す（loose）。
+
+    ハッシュタグ・リンク・URLは除く。話題の語がどの欄にも無ければ空。疑問文は対象にしない。
+    """
+    cleaned = _advice_clean_fields(fields)
+    if not has_advice_topic("\n".join(p for _, p in cleaned)):
+        return []
+    return [(label, s) for label, s in _statement_sentences(cleaned) if ADVICE_PREDICATE.search(s)]
+
+
+# 送信側（ピン・X単独投稿）だけの助言の条件（D-0357）。共有の ADVICE_TOPIC には足さない
+# （記事側の --advice と公開前チェックに入れると、公開済みの記事に大量の候補が出るため）
+RE_SEND_CAFFEINE = re.compile(r"カフェイン|デカフェ")
+RE_SEND_INTAKE = re.compile(r"控え|避け|安心|大丈夫|無難|注意|夜|就寝")
+
+
+def send_advice_sentences(fields, caffeine=True):
+    """送信側で照合する文を [(欄の名前, 文, 出典か処置が必須か)] で返す。
+
+    advice_like_sentences の文に加え、caffeine=True では、1つの文にカフェインの語と摂取の注意の語が両方ある文
+    （述語・話題の語は問わない・疑問文は除く）も返し、その文は3番目を True にする。
+    """
+    loose = set(advice_like_sentences(fields))
+    out = []
+    for label, sentence in _statement_sentences(_advice_clean_fields(fields)):
+        strict = bool(caffeine and RE_SEND_CAFFEINE.search(sentence) and RE_SEND_INTAKE.search(sentence))
+        if strict or (label, sentence) in loose:
+            out.append((label, sentence, strict))
     return out
 
 
@@ -1152,11 +1196,15 @@ def chemical_caution_message(hits):
 
 
 def article_advice_infos(path, slug, dispositions=None):
-    """記事の全ブロック（同じ本文は1件）を [{line, hash, head, text, candidate, cleared}] で返す。
+    """記事の全ブロック（同じ本文は1件）を [{line, hash, head, text, candidate, cleared, sourced}] で返す。
 
     candidate: 助言の候補（is_advice_candidate）。cleared: 照合の結果としてそのまま通してよい
     （助言の候補でない、または出典URLか処置の記録がある＝undisposed_advice に出てこない）。
+    sourced: 候補かどうかに関係なく、出典URLか処置の記録がある（require_source の照合で使う・D-0357）。
     """
+    if dispositions is None:
+        dispositions = load_advice_dispositions()
+    cache = {}
     undisposed = {c["hash"] for c in undisposed_advice(path, slug, dispositions)}
     front, body = split_frontmatter(io_read(path))
     body_start_line = len(front.splitlines()) + 3 if front else 1
@@ -1171,16 +1219,19 @@ def article_advice_infos(path, slug, dispositions=None):
                 continue
             seen.add(h)
             line = next((n for n, l in block if l.strip() and not l.lstrip().startswith("#")), block[0][0])
-            out.append({"line": line, "hash": h, "head": excerpt(text), "text": text,
-                        "candidate": is_advice_candidate(text), "cleared": h not in undisposed})
+            info = {"line": line, "hash": h, "head": excerpt(text), "text": text,
+                    "candidate": is_advice_candidate(text), "cleared": h not in undisposed}
+            info["sourced"] = advice_disposal(info, dispositions.get((slug, h)), path, cache)[0]
+            out.append(info)
     return out
 
 
-def advice_match(sentence, infos, prefer=None):
+def advice_match(sentence, infos, prefer=None, require_source=False):
     """文を記事のブロックに照合する。戻り値: {"status", "info", "score"}。
 
     status: "ok"（照合でき、そのブロックは通してよい）／"undisposed"（照合できたが未処置）／"unmatched"（照合できない）。
     prefer（ブロックのハッシュの集合）があれば、その中を先に探し、無ければ記事の全ブロックから探す。
+    require_source=True は、助言の候補でないブロックにも出典URLか処置の記録を求める（D-0357）。
     """
     def best(pool):
         top, top_score = None, 0.0
@@ -1197,7 +1248,8 @@ def advice_match(sentence, infos, prefer=None):
         info, score = best(infos)
     if info is None:
         return {"status": "unmatched", "info": None, "score": score}
-    return {"status": "ok" if info["cleared"] else "undisposed", "info": info, "score": score}
+    passed = info["sourced"] if require_source else info["cleared"]
+    return {"status": "ok" if passed else "undisposed", "info": info, "score": score}
 
 
 def run_advice_gate(slug):

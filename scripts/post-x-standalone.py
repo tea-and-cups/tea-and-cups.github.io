@@ -56,6 +56,8 @@ r"""X の「記事なし投稿」（記事リンクもピン画像も付けな�
     ブロックに2文字の重なり（しきい値0.5）で照合する。先に材料の節のブロック、無ければ同じ記事のほかのブロック。
     材料の記事・見出しが今の記事に無い／どのブロックにも照合できない／照合したブロックが出典も処置も無い
     （未処置）はNG。直し方は「本文から助言の文を外す」。--post-upcoming も NG の件は送らない
+    1つの文にカフェインの語と摂取の注意の語がある文も照合し、照合したブロックが助言の候補でなくても出典か処置を
+    求める（D-0357・send_advice_sentences）
   - 薬剤の注意書き（L154）: 漂白剤類の語があるのに、表示・説明書の注意が本文に無いものは NG
     （語の一覧と判定は check-fact-source.py の chemical_caution_hits）
   - ID（XS-NNNN）が他の件・他のファイルと重複しない。予定日がファイルの週（月〜日）に入る
@@ -179,7 +181,7 @@ def advice_problems(text, material, posts_dir=None):
     照合したブロックが出典も処置も無い（未処置）。戻り値: 問題点のリスト（空なら OK）。
     """
     fs = fact()
-    sentences = fs.advice_like_sentences([("本文", text)])
+    sentences = fs.send_advice_sentences([("本文", text)])
     if not sentences:
         return []
     slug, heading = parse_material(material)
@@ -199,8 +201,8 @@ def advice_problems(text, material, posts_dir=None):
         if unit["heading"] == heading:
             prefer = {i["hash"] for i in infos if fs.advice_overlap(i["text"], unit["text"]) >= 0.9}
             break
-    for _label, sentence in sentences:
-        verdict = fs.advice_match(sentence, infos, prefer)
+    for _label, sentence, strict in sentences:
+        verdict = fs.advice_match(sentence, infos, prefer, require_source=strict)
         if verdict["status"] == "unmatched":
             problems.append("助言の出典: 「%s」が材料の記事のどのブロックにも照合できない（重なり最大 %.2f・しきい値 %.1f）"
                             % (sentence, verdict["score"], fs.ADVICE_MATCH_THRESHOLD))

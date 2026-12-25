@@ -1266,6 +1266,65 @@ def case_k(results, root):
     else:
         add("既知: russian-tea-jam-nomikata（2721eb9）の69行目前後の助言 → --advice の候補", False, "2721eb9 の記事が読めない")
 
+    # --- 送信側だけのカフェインの条件と「しょうが」（D-0357） ---
+    juken = "juken-sashiire-koucha-caffeine-less"
+    xs48 = by_id.get("XS-0048")
+    before = _git_show("49f95b9^:src/content/posts/%s.md" % juken)
+    after = _git_show("49f95b9:src/content/posts/%s.md" % juken)
+    if xs48 and before and after:
+        keep_path = xfs.ADVICE_DISPOSITIONS_PATH
+        xfs.ADVICE_DISPOSITIONS_PATH = os.path.join(root, "k-no-disposition.tsv")
+        try:
+            for label, body, expect_ng in (("出典を付ける前の版", before, True), ("出典を付けた版", after, False)):
+                posts = os.path.join(root, "k-juken-%s" % ("before" if expect_ng else "after"))
+                _write(os.path.join(posts, "%s.md" % juken), body)
+                got = xs.advice_problems(xs48["text"], xs48["material"], posts_dir=posts)
+                add("送信側: XS-0048 × juken記事の%s → %s" % (label, "NG" if expect_ng else "OK"),
+                    bool(got) == expect_ng, got)
+        finally:
+            xfs.ADVICE_DISPOSITIONS_PATH = keep_path
+    else:
+        add("送信側: XS-0048 × juken記事の前後の版", False, "XS-0048 または 49f95b9 の記事が読めない")
+    black = "カフェインを控えるなら黒豆ルイボス"
+    block = "夜にカフェインを控えるなら、黒豆ルイボスという選び方があります。"
+    plain_art = _article(root, "k-caf", block + "\n")
+    src_art = _article(root, "k-caf-src", block + "（出典：[公的機関](https://example.go.jp/caffeine)）\n")
+    add("送信側: 記事側の候補にはしない（ADVICE_TOPIC に足していない）",
+        not fs.is_advice_candidate("カフェインが気になる人は、夜は控えると安心です。"))
+    content = _k_pin(overlay=black)
+    got = ps.pin_advice_problems(content, "k-caf", plain_art, dispositions={}, caffeine=True)
+    add("送信側: 記事側で候補でないブロックでも、出典が無ければNG", len(got) == 1 and "出典URLも処置の記録もありません" in got[0][2], got)
+    got = ps.pin_advice_problems(content, "k-caf-src", src_art, dispositions={}, caffeine=True)
+    add("送信側: ブロックに出典があればOK", got == [], got)
+    info = fs.article_advice_infos(plain_art, "k-caf", {})[0]
+    disp = {("k-caf", info["hash"]): {"disposition": "not_advice", "source_or_reason": "テスト"}}
+    got = ps.pin_advice_problems(content, "k-caf", plain_art, dispositions=disp, caffeine=True)
+    add("送信側: ブロックが処置済みならOK", got == [], got)
+    keep = (ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR)
+    ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR = root, posts_empty
+    try:
+        for num, expect in ((562, 0), (563, 1)):
+            path = os.path.join(root, "k-pins", "2031-01-01-pin-%d-k-caf-01.md" % num)
+            _write(path, content)
+            with contextlib.redirect_stdout(io.StringIO()):
+                ng = ps.check_pin_advice("k-caf", files=[path], published_first=False, dispositions={})
+            add("送信側: ピン%d のカフェインの注意 → NG %d件（開始ピン番号 %d）" % (num, expect, ps.ADVICE_CAFFEINE_FROM_PIN),
+                len(ng) == expect, ng)
+    finally:
+        ps_fs.DRAFTS_DIR, ps_fs.POSTS_DIR = keep
+    strict = lambda text: [s for _l, s, must in fs.send_advice_sentences([("本文", text)]) if must]
+    add("送信側: カフェインの語と摂取の注意の語が同じ文 → 対象", strict("夜はデカフェ。") == ["夜はデカフェ。"], strict("夜はデカフェ。"))
+    add("送信側: 片方だけの文・2文に分かれた文・疑問文は対象にしない",
+        strict("デカフェの紅茶です。夜に飲みます。カフェインは夜も大丈夫？") == [],
+        strict("デカフェの紅茶です。夜に飲みます。カフェインは夜も大丈夫？"))
+    ginger = "豆まきのあとはしょうが紅茶"
+    fields = [("画像の文字", ginger), ("説明文", "保存の話。")]
+    add("述語「しょう」: 「しょうが紅茶」の文は当たらない",
+        fs.ADVICE_PREDICATE.search(ginger) is None and fs.advice_like_sentences(fields) == []
+        and fs.send_advice_sentences(fields) == [], fs.send_advice_sentences(fields))
+    add("述語「しょう」: 「でしょう」「でしょうが」「ましょう」は当たる",
+        all(fs.ADVICE_PREDICATE.search(t) for t in ("便利でしょう。", "便利でしょうが、", "確かめましょう。")))
+
     # --- 過去の日の保護（check-advance-pin-today.py の judge は、対象日が今日のときだけ助言のチェックを入れる） ---
     seen = []
     keep_v, keep_i = ap.verify_pin, ap.pin_images

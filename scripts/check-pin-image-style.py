@@ -46,7 +46,9 @@
      X用説明文・Threads用問いかけ。助言らしい文＝ピン内のどこかに話題の語があり、その文に述語がある
      （--advice と同じ形・疑問文は除く）。誘導先の記事の助言ブロックに2文字の重なり（しきい値0.5）で照合し、
      照合できない、または照合したブロックが出典も処置も無い（未処置）ならNG。直し方は「ピンから助言の文を外す」。
-     判定・照合は check-fact-source.py の advice_like_sentences・advice_match が唯一の定義元（Cの
+     ピン563以降は、1つの文にカフェインの語と摂取の注意の語がある文も照合し、照合したブロックに出典か処置が
+     無ければ、助言の候補でないブロックでもNG（D-0357）。
+     判定・照合は check-fact-source.py の send_advice_sentences・advice_match が唯一の定義元（Cの
      post-x-standalone.py と共有）。--advance-pin の検査は advice_check=False で外せる
      （check-advance-pin-today.py が過去の日付を判定するときだけ使う）。
   7. 薬剤を勧める投稿文の注意書き（L154・ピン542以降）: ピンから作る X・Threads の投稿文（組み立ては
@@ -393,8 +395,10 @@ def check_brand_stamp(slug, files=None):
 # Pinの助言の出典チェック（S-0037 候補B・2026-11-29）。出典の無い助言が、ピン（画像の文字・タイトル・説明文・
 # X用説明文・Threads用問いかけ）に写されて出ていく経路を止める。既存ピンを止めないため、実装した時点で
 # まだ投稿していなかった最小のピン番号（479）以降だけを対象にする。判定・照合は check-fact-source.py の
-# advice_like_sentences（loose）・advice_match（文字の2文字ずつの重なり・しきい値0.5）を唯一の定義元とする。
+# send_advice_sentences・advice_match（文字の2文字ずつの重なり・しきい値0.5）を唯一の定義元とする。
 ADVICE_FROM_PIN = 479
+# カフェインの語と摂取の注意の語が同じ文にある場合の照合（D-0357）。導入時に未作成だった最小の番号以降
+ADVICE_CAFFEINE_FROM_PIN = 563
 RE_PIN_X_LINE = re.compile(r"^- X用説明文:\s*(.*)$", re.M)
 RE_PIN_THREADS_LINE = re.compile(r"^- Threads用問いかけ:\s*(.*)$", re.M)
 ADVICE_FIX_HINT = ("直し方: ピンから助言の文を外す（記事側の出典・処置は、記事の改修の流れ"
@@ -438,22 +442,23 @@ def pin_advice_fields(content):
     return [(label, text) for label, text in fields if text]
 
 
-def pin_advice_problems(content, slug, article_path, dispositions=None):
+def pin_advice_problems(content, slug, article_path, dispositions=None, caffeine=False):
     """ピンmd1枚の助言の問題を [(欄の名前, 文, 理由)] で返す（無ければ空）。
 
     助言らしい文（loose）が無ければ記事は読まない。あれば誘導先の記事のブロックに照合し、
     照合できない・照合したブロックが未処置のどちらかなら問題にする。
+    caffeine=True（ピン563以降）は、カフェインの摂取の注意の文も照合し、その文は出典か処置を必須にする（D-0357）。
     """
-    sentences = fs.advice_like_sentences(pin_advice_fields(content))
+    sentences = fs.send_advice_sentences(pin_advice_fields(content), caffeine=caffeine)
     if not sentences:
         return []
     if article_path is None:
         return [(label, text, "誘導先の記事（%s）が output/articles/・site/src/content/posts/ に見つかりません" % slug)
-                for label, text in sentences]
+                for label, text, _strict in sentences]
     infos = fs.article_advice_infos(article_path, slug, dispositions)
     problems = []
-    for label, text in sentences:
-        verdict = fs.advice_match(text, infos)
+    for label, text, strict in sentences:
+        verdict = fs.advice_match(text, infos, require_source=strict)
         if verdict["status"] == "unmatched":
             problems.append((label, text, "記事のどのブロックにも照合できません（重なり最大 %.2f・しきい値 %.1f）"
                              % (verdict["score"], fs.ADVICE_MATCH_THRESHOLD)))
@@ -485,7 +490,8 @@ def check_pin_advice(slug, files=None, published_first=True, dispositions=None, 
         if not article_resolved:
             article_path = find_article_path(slug, published_first)
             article_resolved = True
-        for label, text, reason in pin_advice_problems(content, slug, article_path, dispositions):
+        caffeine = int(m.group(1)) >= ADVICE_CAFFEINE_FROM_PIN
+        for label, text, reason in pin_advice_problems(content, slug, article_path, dispositions, caffeine):
             print("  [NG] %s: %s「%s」: %s" % (name, label, text, reason))
             ng_messages.append("%s: %s「%s」の助言が記事の出典・処置に照合できない" % (name, label, text))
     if ng_messages:
@@ -503,8 +509,8 @@ def survey_advice(first, last):
     for entry in sorted(entries, key=lambda e: e["num"]):
         with open(os.path.join(PINS_DIR, entry["file"]), encoding="utf-8") as f:
             content = f.read()
-        sentence_count += len(fs.advice_like_sentences(pin_advice_fields(content)))
-        problems = pin_advice_problems(content, entry["slug"], find_article_path(entry["slug"]))
+        sentence_count += len(fs.send_advice_sentences(pin_advice_fields(content)))
+        problems = pin_advice_problems(content, entry["slug"], find_article_path(entry["slug"]), caffeine=True)
         if problems:
             ng_pins.append((entry["num"], entry["slug"], problems))
     print("範囲 ピン%d〜%d: ピンmd %d件中 NG %d件（助言らしい文の合計 %d）"

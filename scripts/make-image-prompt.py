@@ -693,6 +693,7 @@ def first_slot_question_experiment(slug, slot, pins_dir=None):
 # 範囲＝ピン番号が COOL_BACKGROUND_EXPERIMENT_FROM_PIN 以上（4枚モードの pin1〜3・先行ピンのモード）。
 # 変えるのは背景の指定だけ（主題物・器・紅茶の色・文字の型・構図の型は変えない）。hero・商品画像・動画は対象外。
 # 戻し方: COOL_BACKGROUND_EXPERIMENT_AUTO を False にする（台帳の背景小物の値は記録のまま残る）。
+#   False にすると、送信用JPEGの左右の帯の色（publish-pin-images.py の pad_colors・D-0357）も生成り色に戻る。
 COOL_BACKGROUND_EXPERIMENT_AUTO = True
 COOL_BACKGROUND_EXPERIMENT_FROM_PIN = 563
 COOL_BACKGROUND_AXIS_VALUE = "寒色の無地"   # 台帳の「背景小物」の代わりに依頼文へ書く値
