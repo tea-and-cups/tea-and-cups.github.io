@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""「記事の1件目」の実験2件（D-0343）の再発防止テスト。
 
-  実験A（EX-0010）… リンク付きのX・Threadsの本文の冒頭1文を疑問文にする。定数 POST_QUESTION_LEAD_*（check-x-post-length.py）。
+  実験A（EX-0010・戻し 2026-12-26・D-0355）… リンク付きのX・Threadsの本文の冒頭1文を疑問文にする。定数 POST_QUESTION_LEAD_*
+  （check-x-post-length.py）。AUTO は False。切り替えの仕組みは残るので、True にした場合の動きも確かめる。
+  寒色背景（EX-0014・D-0355）… 開始ピン以降のピン画像の背景を寒色の無地にする。定数 COOL_BACKGROUND_EXPERIMENT_*（make-image-prompt.py）。
   実験B（EX-0011）… 1件目の画像の最初の文言とタイトル1行目を問いかけ型にする。定数 HEAD_QUESTION_EXPERIMENT_*（make-image-prompt.py）。
 
 本物のピン・台帳には触れない。ダミーのピンmdはシステムの一時ディレクトリへ作り、終了時に必ず消す
@@ -9,9 +11,12 @@ r"""「記事の1件目」の実験2件（D-0343）の再発防止テスト。
 範囲の判定は定数から読む（テスト側に 503 を直書きしない）ため、開始ピンを動かしても通る。
 
 確かめること:
-  A1 範囲内（1件目・リンク付き）のThreadsの本文が問いかけで始まり、Xの本文が疑問文で始まる
-  A2 範囲外・2件目以降の本文は従来の並び／切り替えを False にすると範囲内も従来の並びに戻る
-  A3 検査 f: 範囲内で冒頭1文が疑問文でないX用説明文・Threads用問いかけはNG／範囲外・2件目・切り替えオフには当たらない
+  A1 戻した状態（AUTO=False）: 範囲内（1件目・リンク付き）も従来の並びで、検査 f が当たらない
+  A2 切り替えを True にすると範囲内の並び（問いかけ先頭）になり、範囲外・2件目以降は従来の並びのまま
+  A3 True にした場合の検査 f: 範囲内で冒頭1文が疑問文でないX用説明文・Threads用問いかけはNG／範囲外・2件目には当たらない
+  C1 寒色背景: 開始ピンの1つ前は台帳の背景小物のまま／開始ピンは寒色の無地（木目・布の指定が残らない）／差は背景の指定だけ
+  C2 切り替えを False にすると開始ピン以降も従来に戻る
+  C3 ピン番号の数え方: 4枚モードの pin1〜3 は、そのピンmdの番号（無ければ記事の1件目から数える）
   B1 検査（GD-0036）: 範囲内の1件目の疑問形の先頭文言は通る／2件目以降・範囲外の疑問形は止まる／切り替えオフで範囲内の1件目も止まる
   B2 生成側: 範囲内の1件目のQ&A型は「最初の文言は問いかけ」の指示になり、範囲外・2件目は従来の指示のまま
 
@@ -86,23 +91,23 @@ def main():
             "threads_reason": None, "first_pin": in_pin,
         }
         legacy = "ダミーの説明文です。二文目です。\n#紅茶 #ギフト #器選び\n\nダミーの記事は何で選ぶと決めやすいですか？\n"
+        check("A1 切り替えの定数は False（EX-0010 は戻し）", xcheck.POST_QUESTION_LEAD_AUTO is False)
+        off_text, off_url = ppb.build_text(in_pin, fields, "threads")
+        check("A1 戻した状態では範囲内のThreadsの本文も従来の並び", off_text == legacy + off_url, off_text)
+        xcheck.POST_QUESTION_LEAD_AUTO = True
         xtext, _ = ppb.build_text(in_pin, fields, "twitter")
         ttext, turl = ppb.build_text(in_pin, fields, "threads")
-        check("A1 範囲内（1件目）のXの本文の冒頭1文が疑問文", xcheck.first_sentence_is_question(xtext), xtext)
-        check("A1 範囲内（1件目）のThreadsの本文の冒頭1文が疑問文", xcheck.first_sentence_is_question(ttext), ttext)
-        check("A1 Threadsの本文は 問いかけ→空行→説明文→タグ→空行→URL の順",
+        check("A2 True: 範囲内（1件目）のXの本文の冒頭1文が疑問文", xcheck.first_sentence_is_question(xtext), xtext)
+        check("A2 True: Threadsの本文は 問いかけ→空行→説明文→タグ→空行→URL の順",
               ttext == "ダミーの記事は何で選ぶと決めやすいですか？\n\nダミーの説明文です。二文目です。\n#紅茶 #ギフト #器選び\n\n" + turl, ttext)
         out_fields = dict(fields, first_pin=out_pin)
         otext, ourl = ppb.build_text(out_pin, out_fields, "threads")
-        check("A2 範囲外の1件目のThreadsの本文は従来の並び", otext == legacy + ourl, otext)
+        check("A2 True: 範囲外の1件目のThreadsの本文は従来の並び", otext == legacy + ourl, otext)
         second_text, second_url = ppb.build_text(in_pin2, dict(fields, first_pin=in_pin), "threads")
-        check("A2 範囲内の2件目（リンクなしの回）は従来どおりURLなし", second_url is None and "kohaku-jikan" not in second_text, second_text)
+        check("A2 True: 範囲内の2件目（リンクなしの回）は従来どおりURLなし", second_url is None and "kohaku-jikan" not in second_text, second_text)
         xout, _ = ppb.build_text(out_pin, out_fields, "twitter")
-        check("A2 範囲外のXの本文は X用説明文＋URL のまま", xout.startswith(fields["x_description"] + "\n"), xout)
+        check("A2 True: 範囲外のXの本文は X用説明文＋URL のまま", xout.startswith(fields["x_description"] + "\n"), xout)
         xcheck.POST_QUESTION_LEAD_AUTO = False
-        off_text, off_url = ppb.build_text(in_pin, fields, "threads")
-        check("A2 切り替えを False にすると範囲内も従来の並びに戻る", off_text == legacy + off_url, off_text)
-        xcheck.POST_QUESTION_LEAD_AUTO = True
 
         print("=== A3. 検査 f（check-x-post-length.py） ===")
         xcheck.PINS_DIR = os.path.join(root, "pins")
@@ -122,20 +127,22 @@ def main():
             lines = []
             return xcheck.check_file(name, lines.append), lines
 
-        ok, _ = verdict(names["in_ok"])
-        check("A3 範囲内で冒頭が疑問文のX・Threadsは通る", ok)
-        ok, lines = verdict(names["in_bad_x"])
-        check("A3 範囲内で冒頭1文が疑問文でないX用説明文は止まる", not ok and any("X用説明文の冒頭1文" in l for l in lines), "\n".join(lines))
-        ok, lines = verdict(names["in_bad_t"])
-        check("A3 範囲内で疑問文でないThreads用問いかけは止まる", not ok and any("Threads用問いかけが疑問文ではありません" in l for l in lines), "\n".join(lines))
-        ok, _ = verdict(names["second_bad"])
-        check("A3 範囲内の2件目には当たらない", ok)
-        ok, _ = verdict(names["out_bad"])
-        check("A3 範囲外には当たらない", ok)
-        xcheck.POST_QUESTION_LEAD_AUTO = False
         ok, _ = verdict(names["in_bad_x"])
-        check("A3 切り替えを False にすると範囲内にも当たらない", ok)
+        check("A1 戻した状態では範囲内の疑問文でないX用説明文が検査 f で止まらない", ok)
+        ok, _ = verdict(names["in_bad_t"])
+        check("A1 戻した状態では範囲内の疑問文でないThreads用問いかけが検査 f で止まらない", ok)
         xcheck.POST_QUESTION_LEAD_AUTO = True
+        ok, _ = verdict(names["in_ok"])
+        check("A3 True: 範囲内で冒頭が疑問文のX・Threadsは通る", ok)
+        ok, lines = verdict(names["in_bad_x"])
+        check("A3 True: 範囲内で冒頭1文が疑問文でないX用説明文は止まる", not ok and any("X用説明文の冒頭1文" in l for l in lines), "\n".join(lines))
+        ok, lines = verdict(names["in_bad_t"])
+        check("A3 True: 範囲内で疑問文でないThreads用問いかけは止まる", not ok and any("Threads用問いかけが疑問文ではありません" in l for l in lines), "\n".join(lines))
+        ok, _ = verdict(names["second_bad"])
+        check("A3 True: 範囲内の2件目には当たらない", ok)
+        ok, _ = verdict(names["out_bad"])
+        check("A3 True: 範囲外には当たらない", ok)
+        xcheck.POST_QUESTION_LEAD_AUTO = False
 
         print("=== B1. 疑問形の検査（check-pin-image-style.py・GD-0036） ===")
         question_head = "ダミーの記事は何で選ぶ？"
@@ -183,6 +190,36 @@ def main():
         check("B2 切り替えを False にすると4枚モードの1件目も対象外",
               not mip.first_slot_question_experiment("zz-new", "pin1", pins_dir=pins_dir))
         mip.HEAD_QUESTION_EXPERIMENT_AUTO = True
+
+        print("=== C. 寒色の無地背景（make-image-prompt.py） ===")
+        start_pin = mip.COOL_BACKGROUND_EXPERIMENT_FROM_PIN
+        wood = {"angle": "正面", "framing": "引き", "text_position": "上部帯", "background": "木目テーブル＋リネン"}
+
+        def body(pin_num, style="写真ヒーロー", items=("答えの文言",), **options):
+            return mip.build_pin_prompt(wood, style, list(items),
+                                        cool_background=mip.cool_background_experiment_range(pin_num), **options)
+
+        before, after = body(start_pin - 1), body(start_pin)
+        check("C1 開始ピンの1つ前は台帳の背景小物のまま", "背景小物＝木目テーブル＋リネン" in before and "寒色" not in before, before)
+        check("C1 開始ピンは寒色の無地で、台帳の背景小物の指定が残らない",
+              "背景＝寒色の無地" in after and "木目テーブル" not in after and "リネン" not in after and "背景小物" not in after, after)
+        check("C1 開始ピンは色の行が背景を除く指定になる",
+              mip.COOL_BACKGROUND_COLOR_RULE in after and mip.BRAND_FINISH_RULES[0] not in after, after)
+        changed = [line for line in after.split("\n") if line not in before.split("\n")]
+        check("C1 差は背景の指定の行だけ", bool(changed) and all("背景" in line for line in changed), "\n".join(changed))
+        split = body(start_pin, style="比較グリッド", items=("見出し", "左", "右"), compare_split=True)
+        check("C1 二分割構図でも三色基調は背景を除く指定になる", "背景を除く色は琥珀・生成り・深い茶の三色基調" in split, split)
+        hero = mip.build_hero_prompt(wood, ["見出し"])
+        check("C1 hero は従来のまま", "寒色" not in hero and "背景小物＝木目テーブル＋リネン" in hero, hero)
+        mip.COOL_BACKGROUND_EXPERIMENT_AUTO = False
+        check("C2 切り替えを False にすると開始ピン以降も従来に戻る", body(start_pin) == before)
+        mip.COOL_BACKGROUND_EXPERIMENT_AUTO = True
+        number_root = os.path.join(root, "nums")
+        _pin_md(number_root, start_pin - 1, "zz-h", 1, "答え", good_x, good_t)
+        number_pins = os.path.join(number_root, "pins")
+        check("C3 ピンmdがある slot はその番号", mip.pin_number_for_slot("zz-h", "pin1", number_pins) == start_pin - 1)
+        check("C3 ピンmdの無い slot は記事の1件目から数える", mip.pin_number_for_slot("zz-h", "pin3", number_pins) == start_pin + 1)
+        check("C3 新しい記事の pin1 は最大番号の次", mip.pin_number_for_slot("zz-new2", "pin1", number_pins) == start_pin)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("=== 後始末 ===")

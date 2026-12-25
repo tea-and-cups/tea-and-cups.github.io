@@ -82,7 +82,8 @@ NEW_PIN_RULE_FROM = 313
 # 2文目以降は EX-0005 の規約（対象＋選ぶときの判断軸）のまま。範囲外は変えない。
 # 戻し方: POST_QUESTION_LEAD_AUTO を False にする（この1か所で、本文の組み立て・検査の項目 f が一緒に止まる）。
 # 誠実さ: 疑問文は誘導先の記事の本文（見出しの節）で答えているものに限る。記事に答えの無い問い・あおる問いにしない。
-POST_QUESTION_LEAD_AUTO = True
+# 判定は戻し（2026-12-26・D-0355）。False の間は、並びも検査 f も実験前のまま。
+POST_QUESTION_LEAD_AUTO = False
 POST_QUESTION_LEAD_FROM_PIN = 503
 POST_QUESTION_LEAD_FIRST_SUFFIX = "-01"
 QUESTION_ENDINGS = ("？", "?")

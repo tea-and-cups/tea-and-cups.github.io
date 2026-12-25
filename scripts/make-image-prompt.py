@@ -112,6 +112,11 @@ hero画像に焼き込む見出し文言の必須指定（D-0173）:
   HEAD_QUESTION_EXPERIMENT_AUTO・HEAD_QUESTION_EXPERIMENT_FROM_PIN（False で従来に戻る。check-pin-image-style.py の
   疑問形検査の例外もこの定数を読む）。先行ピンのモードは対象外。
 
+寒色の無地背景（実験 EX-0014・D-0355）:
+  ピン563以降のピン画像（4枚モードの pin1〜3・先行ピンのモード）は、背景の指定を寒色の無地に差し替える
+  （台帳の背景小物の値は使わず、色の行は背景を除く指定にする）。hero は対象外。切り替え・開始ピンは
+  COOL_BACKGROUND_EXPERIMENT_AUTO・COOL_BACKGROUND_EXPERIMENT_FROM_PIN（False で従来に戻る）。
+
 使い方:
   python site/scripts/make-image-prompt.py <slug> --hero-text "見出し文言"
     --pin1-text "文言A｜文言B" --pin2-text "文言C" --pin3-text "文言D｜文言E｜文言F"
@@ -346,7 +351,11 @@ def background_phrase(value):
 AXIS_LABEL = {"angle": "アングル", "framing": "フレーミング", "text_position": "テキスト配置", "background": "背景小物"}
 
 
-def axis_summary(row):
+def axis_summary(row, background_override=None):
+    """構図の軸の要約。background_override があれば台帳の背景小物の代わりに「背景＝…」と書く。"""
+    if background_override:
+        return "アングル＝{angle}／フレーミング＝{framing}／背景＝{background}".format(
+            angle=row["angle"], framing=row["framing"], background=background_override)
     return "アングル＝{angle}／フレーミング＝{framing}／背景小物＝{background}".format(
         angle=row["angle"],
         framing=row["framing"],
@@ -680,6 +689,44 @@ def first_slot_question_experiment(slug, slot, pins_dir=None):
     return head_question_experiment_range(new_article_first_pin_number(slug, pins_dir))
 
 
+# 実験（W52 P-1・EX-0014・D-0355）: 範囲内のピン画像の背景を寒色の無地にする。
+# 範囲＝ピン番号が COOL_BACKGROUND_EXPERIMENT_FROM_PIN 以上（4枚モードの pin1〜3・先行ピンのモード）。
+# 変えるのは背景の指定だけ（主題物・器・紅茶の色・文字の型・構図の型は変えない）。hero・商品画像・動画は対象外。
+# 戻し方: COOL_BACKGROUND_EXPERIMENT_AUTO を False にする（台帳の背景小物の値は記録のまま残る）。
+COOL_BACKGROUND_EXPERIMENT_AUTO = True
+COOL_BACKGROUND_EXPERIMENT_FROM_PIN = 563
+COOL_BACKGROUND_AXIS_VALUE = "寒色の無地"   # 台帳の「背景小物」の代わりに依頼文へ書く値
+COOL_BACKGROUND_COMPOSITION_RULE = "背景と器を置く面は、淡い青や青灰などの寒色の無地にする。"
+COOL_BACKGROUND_EXCLUDE_RULE = "背景に木目・布・生成り色は使わない。"
+# BRAND_FINISH_RULES の色の行（「全体の色は…」）は背景とぶつかるため、範囲内はこの行に差し替える。
+COOL_BACKGROUND_COLOR_RULE = "背景を除く色は、琥珀色・生成り・深い茶色の三色を基調にする。"
+COOL_BACKGROUND_FINISH_RULES = [COOL_BACKGROUND_COLOR_RULE] + BRAND_FINISH_RULES[1:]
+
+
+def cool_background_experiment_range(pin_num):
+    """ピン番号が寒色背景の実験の範囲か。AUTO が False なら常に False。"""
+    return bool(COOL_BACKGROUND_EXPERIMENT_AUTO and pin_num is not None
+                and pin_num >= COOL_BACKGROUND_EXPERIMENT_FROM_PIN)
+
+
+def pin_number_for_slot(slug, slot, pins_dir=None):
+    """4枚モードの slot（pin1〜pin3）のピン番号。そのピンmdがあればその番号、
+    無ければ記事の1件目の番号から数える。取れなければ None。"""
+    pins_dir = pins_dir or os.path.join(os.path.dirname(os.path.dirname(SCRIPT_DIR)), "output", "pins")
+    index = piv.PIN_SLOTS.index(slot)
+    own = re.compile(r"-pin-(\d+)-%s-%02d\.md$" % (re.escape(slug), index + 1))
+    try:
+        names = os.listdir(pins_dir)
+    except OSError:
+        return None
+    for name in names:
+        m = own.search(name)
+        if m:
+            return int(m.group(1))
+    first = new_article_first_pin_number(slug, pins_dir)
+    return None if first is None else first + index
+
+
 # 台帳・pick-image-variation.py 側の型名は変更せず、依頼文へ埋め込む時だけ表記を差し替える
 # （型名を変えると check-pin-image-style.py の重複判定と台帳の既存値が壊れるため）。
 STYLE_DISPLAY_NAME = {"Q&A形式": "一問一答形式"}
@@ -728,16 +775,21 @@ def is_compare_split(style, texts):
     return COMPARE_SPLIT_AUTO and style == COMPARE_SPLIT_STYLE and len(texts) == COMPARE_SPLIT_TEXT_COUNT
 
 
-def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, question_first=False):
+def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, question_first=False,
+                     cool_background=False):
     """Pin一枚分の依頼文を組み立てる。cta_textがあればCTA帯の指示を足す（D-0152）。
     compare_split=True（--compare-split）は型の指示方針を左右二分割に置き換え、CTA帯は付けない。
-    question_first=True（実験B・範囲内の1件目）は、型「Q&A形式」の指示方針を「最初の文言は問いかけ」へ置き換える。"""
+    question_first=True（実験B・範囲内の1件目）は、型「Q&A形式」の指示方針を「最初の文言は問いかけ」へ置き換える。
+    cool_background=True（寒色背景の実験の範囲内）は、背景の指定だけを寒色の無地に差し替える。"""
     compare_split = compare_split or is_compare_split(style, texts)
     if compare_split:
         cta_text = None   # 二分割構図のPinはCTA帯なしに固定する（EX-0004）
     ranking = is_ranking(style)
     if compare_split:
         guidance = COMPARE_SPLIT_GUIDANCE
+        if cool_background:   # 「三色基調で統一」が背景にも掛からないようにする
+            guidance = guidance.replace("琥珀・生成り・深い茶の三色基調で統一する。",
+                                        "背景を除く色は琥珀・生成り・深い茶の三色基調で統一する。")
     elif ranking:
         guidance = ranking_guidance(texts)
     elif question_first and HEAD_QUESTION_EXPERIMENT_AUTO and style == "Q&A形式":
@@ -753,10 +805,16 @@ def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, ques
     composition = [
         "型は「%s」。" % display_style(style),
         guidance,
-        axis_summary(row) + "を反映する。",
+        (axis_summary(row, COOL_BACKGROUND_AXIS_VALUE) if cool_background else axis_summary(row)) + "を反映する。",
     ]
+    if cool_background:
+        composition.append(COOL_BACKGROUND_COMPOSITION_RULE)
     if photo:
         composition.append(REALISM_COMPOSITION_RULE)
+    exclude = EXCLUDE_RULES + ([REALISM_EXCLUDE_RULE] if photo else [])
+    if cool_background:
+        exclude = exclude + [COOL_BACKGROUND_EXCLUDE_RULE]
+    finish = COOL_BACKGROUND_FINISH_RULES if cool_background else BRAND_FINISH_RULES
     parts = [
         section(SEC_RATIO, [pin_ratio_head()]),
         section(SEC_PURPOSE, [PIN_PURPOSE]),
@@ -766,8 +824,8 @@ def build_pin_prompt(row, style, texts, cta_text=None, compare_split=False, ques
     if cta_text:
         parts.append(section(SEC_CTA, cta_instruction(cta_text)))
     parts.extend([
-        section(SEC_EXCLUDE, EXCLUDE_RULES + ([REALISM_EXCLUDE_RULE] if photo else [])),
-        section(SEC_FINISH, BRAND_FINISH_RULES + [pin_ratio_tail()]),
+        section(SEC_EXCLUDE, exclude),
+        section(SEC_FINISH, finish + [pin_ratio_tail()]),
     ])
     return "\n".join(parts)
 
@@ -909,7 +967,8 @@ def advance_main(argv):
     if split_slot is not None:
         check_compare_split(ADVANCE_SLOT, style, texts)
 
-    body = build_pin_prompt(plan["row"], style, texts, compare_split=split_slot is not None)
+    body = build_pin_prompt(plan["row"], style, texts, compare_split=split_slot is not None,
+                            cool_background=cool_background_experiment_range(plan["pin_num"]))
     if prompt_only is not None:
         print(body)
         return
@@ -1055,7 +1114,9 @@ def main():
     for slot in piv.PIN_SLOTS:
         blocks.append((slot, build_pin_prompt(by_type[slot], styles[slot], texts[slot], cta_texts[slot],
                                                    compare_split=(slot == split_slot),
-                                                   question_first=question_first[slot])))
+                                                   question_first=question_first[slot],
+                                                   cool_background=cool_background_experiment_range(
+                                                       pin_number_for_slot(slug, slot)))))
 
     if prompt_only is not None:
         # 区切り行・条件メタ行・JS注入コード・操作手順は一切出さない（D-0199）。
