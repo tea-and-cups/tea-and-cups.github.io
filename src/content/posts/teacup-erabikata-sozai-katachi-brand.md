@@ -68,7 +68,7 @@ category: teaware
 
 ### 1. KINTO KRONOS ダブルウォールグラス — 紅茶の色を楽しみたい方に
 
-二重構造の耐熱ガラスで、注いだ飲み物が宙に浮かんでいるように見えるのが特徴です。断熱効果があるため、熱い紅茶を注いでも持つ部分が熱くなりにくく、冷たいアイスティーでも結露しにくいのが利点です。食洗機・電子レンジにも対応しています。
+二重構造の耐熱ガラスで、注いだ飲み物が宙に浮かんでいるように見えるのが特徴です。断熱効果があるため、熱い紅茶を注いでも持つ部分が熱くなりにくく、冷たいアイスティーでも結露しにくいのが利点です。食洗機・電子レンジにも対応しています（出典：[商品ページ](https://item.rakuten.co.jp/dmastore/kintokn007/)・2026年12月時点）。
 
 [![KINTO KRONOS ダブルウォールグラス](/images/teacup-erabikata-sozai-katachi-brand/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e020.aa0b47a0.5824e021.f4f237dc/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fdmastore%2Fkintokn007%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
@@ -78,7 +78,7 @@ category: teaware
 
 ### 2. KINTO UNITEA カップ&ソーサー ステンレス — ガラスと金属の質感を両立したい方に
 
-耐熱ガラスのカップにステンレスのソーサーを組み合わせたシリーズです。ガラスの透明感で紅茶の色を楽しみながら、ソーサーの金属の質感でモダンな印象に仕上がります。化粧箱入りのためギフトにも向いています。
+耐熱ガラスのカップにステンレスのソーサーを組み合わせたシリーズです。ガラスの透明感で紅茶の色を楽しみながら、ソーサーの金属の質感でモダンな印象に仕上がります。化粧箱入りのためギフトにも向いています。食洗機は使えますが、電子レンジに使えるのはカップ本体だけで、ステンレスのソーサーは使えません（出典：[商品ページ](https://item.rakuten.co.jp/livingut/264911/)・2026年12月時点）。
 
 [![KINTO UNITEA カップ&ソーサー350ml ステンレス](/images/teacup-erabikata-sozai-katachi-brand/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/58247f8e.e350b5bf.58247f8f.741d9ada/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Flivingut%2F264911%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
