@@ -32,6 +32,7 @@ set -uo pipefail
 
 BASE="https://kohaku-jikan.com"
 POSTS_DIR="C:/Claude/Tea_TeaCut/site/src/content/posts"
+CATEGORIES_TS="C:/Claude/Tea_TeaCut/site/src/data/categories.ts"
 MAX_WAIT_SEC=900   # 待機モードの上限（15分）。超えたら異常としてエラー終了する
 INTERVAL_SEC=15
 
@@ -87,9 +88,18 @@ check_routes() {
   for SLUG in $(grep -h '^slug:' "$POSTS_DIR"/*.md | sed 's/^slug:[[:space:]]*//'); do
     PATHS+=("/posts/$SLUG/")
   done
-  local C
-  for C in tea-leaves how-to teaware care gift seasons; do
-    PATHS+=("/category/$C/")
+  # カテゴリの一覧は categories.ts の CATEGORY_SLUGS から読む。公開中の記事が無いカテゴリはページが無いので除く（D-0358）
+  local C CATEGORY_LIST PUBLISHED
+  CATEGORY_LIST=$(grep -oE "CATEGORY_SLUGS = \[[^]]*\]" "$CATEGORIES_TS" | grep -oE "'[a-z-]+'" | tr -d "'")
+  if [ -z "$CATEGORY_LIST" ]; then
+    echo "エラー: categories.ts から CATEGORY_SLUGS を読み取れませんでした（$CATEGORIES_TS）" >&2
+    exit 1
+  fi
+  PUBLISHED=$(grep -lE '^status:[[:space:]]*published' "$POSTS_DIR"/*.md | tr '\n' '\0' | xargs -0 grep -hE '^category:')
+  for C in $CATEGORY_LIST; do
+    if grep -qE "^category:[[:space:]]*$C[[:space:]]*\$" <<< "$PUBLISHED"; then
+      PATHS+=("/category/$C/")
+    fi
   done
   PATHS+=("$@")
 

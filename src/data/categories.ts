@@ -2,8 +2,11 @@
 // frontmatterの category はここに定義した slug のみを許可する（content.config.ts で検証）。
 // カテゴリの追加・改名は「扱うジャンルの追加」に当たるためオーナー承認＋decisions.md記録が必要。
 // URLは /category/{slug}/ 。公開後の slug 変更は禁止（記事slugと同じ扱い）。表示名（name）だけは変えてよい。
+// どの飲みものの記事で使えるかは drinks.ts が決める（D-0358）。
+// CATEGORY_SLUGS は scripts/ の check-article-portability.py・check-topic-duplicate.py・wait-for-deploy.sh が
+// 文字列として読む（1行の配列のまま保つ）。
 
-export const CATEGORY_SLUGS = ['tea-leaves', 'how-to', 'teaware', 'care', 'gift', 'seasons'] as const;
+export const CATEGORY_SLUGS = ['tea-leaves', 'how-to', 'teaware', 'care', 'gift', 'seasons', 'whisky-types', 'whisky-drinking', 'whisky-glass'] as const;
 
 // テーマ一覧のカードに「（◯記事）」を出すかどうか。
 // 記事数が少ないうちは見え方が寂しいため false。将来 true に戻せば復活する。
@@ -17,7 +20,8 @@ export const SHOW_CATEGORY_COUNT = false;
 // 新しいハブ記事を公開したら、そのカテゴリに hub を足す（未指定のカテゴリは従来どおりカテゴリ一覧へ向く）。
 // seoTitle・seoDescription: カテゴリページの title・meta description だけを差し替える（省略可）。
 //   h1・パンくず・画面の文・カード・JSON-LD は name・description のまま。
-export const CATEGORIES = [
+// ここは定義の全件。ページの一覧やリンクには、記事0本を除いた CATEGORIES（下）を使う。
+const CATEGORY_DEFINITIONS = [
   {
     slug: 'tea-leaves',
     name: '茶葉と産地',
@@ -69,10 +73,48 @@ export const CATEGORIES = [
       '季節の行事や移ろいに合わせて楽しむ、紅茶の過ごし方をまとめました。',
     hub: 'koucha-nenkan-calendar-gyoji-kisetsu',
   },
+  {
+    slug: 'whisky-types',
+    name: '種類と産地',
+    en: 'Whisky Types',
+    description:
+      'モルトとグレーン、産地ごとの特徴など、ウイスキーの種類の違いとラベルの見方をまとめました。',
+    seoTitle: 'ウイスキーの種類と産地',
+  },
+  {
+    slug: 'whisky-drinking',
+    name: '飲み方・割り方',
+    en: 'Whisky Serving',
+    description:
+      'ストレート・水割り・ハイボールなど、ウイスキーの飲み方と割り方の違いをまとめました。',
+    seoTitle: 'ウイスキーの飲み方・割り方',
+  },
+  {
+    slug: 'whisky-glass',
+    name: 'グラスと道具',
+    en: 'Whisky Glassware',
+    description:
+      'ロックグラスやテイスティンググラスなど、ウイスキーに使うグラスと道具の種類と選び方をまとめました。',
+    seoTitle: 'ウイスキーのグラスと道具',
+  },
 ];
 
+// 公開中の記事が1本以上あるカテゴリの slug。記事ファイルの frontmatter から数える
+// （content.config.ts がこのファイルを読むため、getCollection は使えない）。
+const postSources = import.meta.glob('/src/content/posts/**/[^_]*.md', { query: '?raw', import: 'default', eager: true });
+const publishedCategorySlugs = new Set(
+  Object.values(postSources).flatMap((source) => {
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(source)?.[1] ?? '';
+    const field = (key) => new RegExp(`^${key}:[ \\t]*['"]?([a-z-]+)`, 'm').exec(frontmatter)?.[1];
+    return field('status') === 'published' ? [field('category')] : [];
+  })
+);
+
+// ページ・一覧・リンクに出すカテゴリ。記事0本のカテゴリは入らず、1本目を公開すると自動で入る（D-0358）。
+export const CATEGORIES = CATEGORY_DEFINITIONS.filter((c) => publishedCategorySlugs.has(c.slug));
+
 export function getCategory(slug) {
-  return CATEGORIES.find((c) => c.slug === slug);
+  return CATEGORY_DEFINITIONS.find((c) => c.slug === slug);
 }
 
 export function categoryName(slug) {

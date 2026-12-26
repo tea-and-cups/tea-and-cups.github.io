@@ -163,7 +163,6 @@ def judge_candidate(candidate, posts):
 
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-CATEGORIES = ("care", "gift", "how-to", "seasons", "tea-leaves", "teaware")
 TIMING_CATEGORIES = ("seasons", "gift")
 RE_DATE_ARG = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -224,7 +223,11 @@ def parse_args(argv):
             sys.exit(1)
 
     parser = _Parser(add_help=False)
-    parser.add_argument("--category", required=True, choices=CATEGORIES)
+    # カテゴリの一覧の正本は categories.ts（読み取りは check-article-portability.py を再利用する・D-0358）
+    categories = _load_script("check-article-portability.py", "check_article_portability").load_category_slugs()
+    if not categories:
+        parser.error("categories.ts から CATEGORY_SLUGS を読み取れませんでした")
+    parser.add_argument("--category", required=True, choices=categories)
     parser.add_argument("--peak", default=None)
     parser.add_argument("--today", default=None)
     parser.add_argument("candidates", nargs="+")

@@ -3,7 +3,8 @@
 対象は output/articles/{slug}.md（下書き段階。無ければ site/src/content/posts/{slug}.md）。
 
 チェック項目:
-  1. frontmatterのキーが必須9項目と完全一致しているか（欠落・余分キーの両方を検出）
+  1. frontmatterのキーが必須9項目と一致しているか（欠落・余分キーの両方を検出）。任意の drink だけは
+     あってもよく、値は site/src/data/drinks.ts の DRINK_SLUGS にあるものに限る（D-0358）
   2. categoryが site/src/data/categories.ts の CATEGORY_SLUGS（許可値）のいずれかに収まっているか
   3. 本文（frontmatter除く）が純Markdownのみか（生HTMLタグの疑いを検出。コードブロック内は除外）
   4. 商品リンク（hb.afl.rakuten.co.jp・af.moshimo.com）がMarkdownリンク構文 [text](url) で直書きされているか
@@ -32,9 +33,11 @@ REQUIRED_KEYS = [
     "status",
     "category",
 ]
+OPTIONAL_KEYS = ["drink"]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATEGORIES_TS = os.path.join(ROOT, "site", "src", "data", "categories.ts")
+DRINKS_TS = os.path.join(ROOT, "site", "src", "data", "drinks.ts")
 
 
 def resolve_path(slug):
@@ -47,12 +50,15 @@ def resolve_path(slug):
     return None
 
 
-def load_category_slugs():
-    text = io_read(CATEGORIES_TS)
-    m = re.search(r"CATEGORY_SLUGS\s*=\s*\[(.*?)\]", text, re.S)
+def load_slugs(path, name):
+    m = re.search(name + r"\s*=\s*\[(.*?)\]", io_read(path), re.S)
     if not m:
         return []
     return re.findall(r"'([^']+)'", m.group(1))
+
+
+def load_category_slugs():
+    return load_slugs(CATEGORIES_TS, "CATEGORY_SLUGS")
 
 
 def io_read(path):
@@ -84,11 +90,15 @@ def strip_code_blocks(body):
     return re.sub(r"```.*?```", "", body, flags=re.S)
 
 
-def check_frontmatter_keys(keys):
+def check_frontmatter_keys(keys, values):
     missing = [k for k in REQUIRED_KEYS if k not in keys]
-    extra = [k for k in keys if k not in REQUIRED_KEYS]
-    ok = not missing and not extra
+    extra = [k for k in keys if k not in REQUIRED_KEYS + OPTIONAL_KEYS]
     detail = []
+    if "drink" in keys:
+        allowed = load_slugs(DRINKS_TS, "DRINK_SLUGS")
+        if values["drink"] not in allowed:
+            detail.append(f"drink='{values['drink']}' は許可値（{', '.join(allowed)}）に含まれません")
+    ok = not missing and not extra and not detail
     if missing:
         detail.append(f"欠落: {', '.join(missing)}")
     if extra:
@@ -160,7 +170,7 @@ def check_article(path, allowed_slugs):
     keys, values = parse_frontmatter_keys(fm_text)
 
     results = []
-    results.append(("frontmatter必須9項目", *check_frontmatter_keys(keys)))
+    results.append(("frontmatter必須9項目", *check_frontmatter_keys(keys, values)))
     results.append(("category(許可値)", *check_category(values, allowed_slugs)))
     results.append(("本文の純Markdown性", *check_html_free(body)))
     results.append(("商品リンクのURL直書き", *check_affiliate_links_plain(body)))
