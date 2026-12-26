@@ -95,6 +95,8 @@ main{min-height:55vh}.breadcrumb{padding-top:clamp(2rem,5vw,4rem);padding-bottom
 .hero-note{margin:.35rem 0 0;text-align:right;font-size:.7rem;line-height:1.4;color:var(--color-muted)}
 .standard-article-page .hero-figure{margin-bottom:clamp(1.9rem,3.5vw,3rem)}
 @media(max-width:767px){.standard-article-page .hero-figure{margin-bottom:1.65rem}}
+/* お酒の記事の hero は、スマホでも左右を切らずに全体を出す（焼き込んだ見出しが欠けないように・D-0363） */
+@media(max-width:767px){.article-header .hero-figure--whole .hero-image{aspect-ratio:1400/735;width:calc(100% + 40px);max-width:none;margin-inline:-20px}}
 
 @media(max-width:767px){
   .standard-article-page .article-title-detail{display:block;margin-top:.25rem;font-size:.72em;line-height:1.65}
@@ -145,7 +147,7 @@ main{min-height:55vh}.breadcrumb{padding-top:clamp(2rem,5vw,4rem);padding-bottom
 .drink-label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 .5rem;color:var(--color-muted);font-size:.84rem}.drink-label::before{content:"";flex:none;width:12px;height:12px;background:var(--drink)}.drink-label .age-mark{margin-left:0}.post-card-category::before{content:"・";margin-right:.25rem}
 .drink-heading{margin:0;padding-top:1rem;border-top:6px solid var(--drink,var(--color-line));font-size:1.75rem;font-weight:600}
 .alcohol-short--card{display:block;font-size:.81rem;line-height:1.5;color:var(--color-muted)}
-.alcohol-short--hero{display:table;margin:0 0 20px;padding:6px 14px;border:1px solid #a98a68;font-size:.94rem;font-weight:500}
+.alcohol-short--hero{display:block;max-width:33rem;margin:0 0 20px;padding:9px 14px;border:1px solid #a98a68;font-size:.88rem;line-height:1.75}
 .line-list{margin:0;padding:0;list-style:none}.line-list a{display:flex;justify-content:space-between;gap:1rem;padding:17px 0;border-bottom:1px solid var(--color-line);color:var(--color-brown);line-height:1.8;text-decoration:none}.line-list a:hover{color:var(--color-amber-text)}.line-list__side{flex:none;color:var(--color-muted);font-size:.88rem}
 .line-list--two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 56px}
 

@@ -306,7 +306,7 @@ def check_drink_pages(before, whisky):
     hidden = no_alcohol_link_slugs()
     wrong = [s for s in hidden if re.search(r'href="[^"]*whisky', html_of(whisky, "posts", s))]
     check("お酒へのリンクを出さない記事%d本に、お酒のリンクが無い" % len(hidden), len(hidden) >= 6 and not wrong, repr(wrong))
-    tea = [os.path.basename(p)[:-3] for p in glob.glob(os.path.join(SITE, "src", "content", "posts", "*.md"))]
+    tea = tea_posts(SITE)
     moved = [s for s in tea if related_block(html_of(before, "posts", s)) != related_block(html_of(whisky, "posts", s))]
     check("紅茶の記事%d本の関連記事が、足す前と同じ" % len(tea), len(tea) >= 170 and not moved, repr(moved[:5]))
 
@@ -314,7 +314,9 @@ def check_drink_pages(before, whisky):
 def run_cases(tmp):
     plain, whisky, broken, clean, before = prepare(
         tmp, [lambda name=name: tree_from_work(tmp, name) for name in ("plain", "whisky", "broken", "clean", "before")])
-    set_launched(whisky)
+    for site in (plain, whisky, broken, clean, before):
+        keep_tea_posts(site)
+        set_launched(site, site is whisky)
     add_article(before, "kari-whisky-types", "whisky-types", "whisky")
     existing = len(glob.glob(os.path.join(plain, "src", "content", "posts", "*.md")))
     add_article(whisky, "kari-whisky-types", "whisky-types", "whisky")
@@ -461,12 +463,29 @@ def draft(slug, category, drink, status="draft"):
                     "drink": "drink: %s\n" % drink if drink else ""}
 
 
-def set_launched(site):
-    """段4の最後に行う変更（ウイスキーの launched を true にする）だけを入れる。"""
+def set_launched(site, on=True):
+    """ウイスキーの launched だけを on の値にそろえる。戻り値は書き換えた後の値（読めなければ None）。
+
+    公開を始めた後（D-0363）も、公開開始前の動きを確かめられるように、複製の中で false にも戻せるようにしている。"""
     path = os.path.join(site, "src", "data", "drinks.ts")
-    before = read(path)
-    write(path, before.replace("launched: false", "launched: true"))
-    return before.count("launched: false")
+    text, count = re.subn(r"(slug: 'whisky',.*?\n    launched: )(?:true|false)", r"\g<1>" + ("true" if on else "false"),
+                          read(path), count=1, flags=re.S)
+    write(path, text)
+    return on if count == 1 else None
+
+
+def tea_posts(site):
+    """記事フォルダにある紅茶の記事の slug（drink が無記入か tea）。"""
+    paths = glob.glob(os.path.join(site, "src", "content", "posts", "*.md"))
+    return sorted(os.path.basename(p)[:-3] for p in paths if not re.search(r"^drink: *(?!tea\b)\S", read(p).split("\n---", 1)[0], re.M))
+
+
+def keep_tea_posts(site):
+    """複製から、紅茶以外の本物の記事を外す（仮記事だけで数や位置を確かめるため）。"""
+    tea = set(tea_posts(site))
+    for path in glob.glob(os.path.join(site, "src", "content", "posts", "*.md")):
+        if os.path.basename(path)[:-3] not in tea:
+            os.remove(path)
 
 
 def no_pin_tree(tmp, name):
@@ -664,7 +683,7 @@ def run_hero_cases(site):
 
 def run_no_pin(tmp):
     before, after = no_pin_tree(tmp, "before"), no_pin_tree(tmp, "after")
-    check("変えたのは launched の1か所だけ", set_launched(after) == 1)
+    check("公開開始前・公開開始後の2つの複製を作れる", set_launched(before, False) is False and set_launched(after) is True)
     run_publish_cases(before, after)
     run_route_cases(after)
     run_hero_cases(after)
