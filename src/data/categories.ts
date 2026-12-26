@@ -6,6 +6,8 @@
 // CATEGORY_SLUGS は scripts/ の check-article-portability.py・check-topic-duplicate.py・wait-for-deploy.sh が
 // 文字列として読む（1行の配列のまま保つ）。
 
+import { DEFAULT_DRINK, getDrink } from './drinks';
+
 export const CATEGORY_SLUGS = ['tea-leaves', 'how-to', 'teaware', 'care', 'gift', 'seasons', 'whisky-types', 'whisky-drinking', 'whisky-glass'] as const;
 
 // テーマ一覧のカードに「（◯記事）」を出すかどうか。
@@ -20,6 +22,8 @@ export const SHOW_CATEGORY_COUNT = false;
 // 新しいハブ記事を公開したら、そのカテゴリに hub を足す（未指定のカテゴリは従来どおりカテゴリ一覧へ向く）。
 // seoTitle・seoDescription: カテゴリページの title・meta description だけを差し替える（省略可）。
 //   h1・パンくず・画面の文・カード・JSON-LD は name・description のまま。
+// multiDescription・multiSeoTitle・multiSeoDescription: 2つ以上の飲みものの記事が入ったカテゴリで使う文（段4）。
+//   {drinks} は「紅茶とウイスキー」のように、記事のある飲みものの名前に置き換わる（site.ts の categoryWording）。
 // ここは定義の全件。ページの一覧やリンクには、記事0本を除いた CATEGORIES（下）を使う。
 const CATEGORY_DEFINITIONS = [
   {
@@ -63,6 +67,11 @@ const CATEGORY_DEFINITIONS = [
     seoTitle: '紅茶ギフト・手土産の選び方｜相手・場面別',
     seoDescription:
       '紅茶のギフト・手土産を、贈る相手や場面（お歳暮・クリスマス・お年賀・内祝いなど）から選ぶための記事をまとめました。',
+    multiDescription:
+      '贈る相手やシーンに合わせて選ぶ、{drinks}のギフト・手土産の選び方をご紹介します。',
+    multiSeoTitle: '{drinks}のギフト・手土産の選び方｜相手・場面別',
+    multiSeoDescription:
+      '{drinks}のギフト・手土産を、贈る相手や場面から選ぶための記事を、飲みものごとにまとめました。',
     hub: 'koucha-gift-erabikata-aite-bamen-yosan',
   },
   {
@@ -71,6 +80,8 @@ const CATEGORY_DEFINITIONS = [
     en: 'Seasons',
     description:
       '季節の行事や移ろいに合わせて楽しむ、紅茶の過ごし方をまとめました。',
+    multiDescription:
+      '季節の行事や移ろいに合わせて楽しむ、{drinks}の過ごし方をまとめました。',
     hub: 'koucha-nenkan-calendar-gyoji-kisetsu',
   },
   {
@@ -99,14 +110,15 @@ const CATEGORY_DEFINITIONS = [
   },
 ];
 
-// 公開中の記事が1本以上あるカテゴリの slug。記事ファイルの frontmatter から数える
+// 公開中の記事（飲みものの launched が false のものを除く）が1本以上あるカテゴリの slug。記事ファイルの frontmatter から数える
 // （content.config.ts がこのファイルを読むため、getCollection は使えない）。
 const postSources = import.meta.glob('/src/content/posts/**/[^_]*.md', { query: '?raw', import: 'default', eager: true });
 const publishedCategorySlugs = new Set(
   Object.values(postSources).flatMap((source) => {
     const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(source)?.[1] ?? '';
     const field = (key) => new RegExp(`^${key}:[ \\t]*['"]?([a-z-]+)`, 'm').exec(frontmatter)?.[1];
-    return field('status') === 'published' ? [field('category')] : [];
+    const drink = getDrink(field('drink') ?? DEFAULT_DRINK);
+    return field('status') === 'published' && drink?.launched ? [field('category')] : [];
   })
 );
 

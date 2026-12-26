@@ -1,16 +1,24 @@
-// Local staging design candidates. Keep editorial choices in one place so templates
-// remain data-driven and production can approve or replace individual selections.
-export const HOME_FIRST_STEPS = [
-  { slug: 'koucha-kihon-no-irekata', verb: '淹れる' },
-  { slug: 'sekai-sandai-koucha-towa', verb: '知る' },
-  { slug: 'bone-china-jiki-touki-chigai', verb: '選ぶ' },
-] as const;
+// 飲みもの別のページ（/tea/ など）の「テーマから探す」のカード。キーはカテゴリの slug。すべて任意。
+//   mark（漢字1字）か icon（components/ThemeIcon.astro の名前）、note（一言）、featured（「まず読むなら」の記事）
+// 無いカテゴリは、categories.ts の description だけのカードになる。
+export const THEME_CARDS = {
+  'tea-leaves': { mark: '葉', note: '産地と等級で、味はここまで変わる。', featured: 'chaba-grade-op-bop-ctc-yomikata' },
+  'how-to': { mark: '淹', note: '同じ茶葉でも、淹れ方で別の一杯に。', featured: 'koucha-mizu-nansui-kousui' },
+  teaware: { mark: '器', note: '器が変わると、紅茶の時間が変わる。', featured: 'teacup-coffee-cup-chigai' },
+  care: { mark: '手', note: '汚れの落とし方から、茶葉の保存まで。', featured: 'chashibu-kibami-otoshikata' },
+  'whisky-types': { icon: 'barrel', note: '原料と樽と土地で、香りが分かれる。' },
+  'whisky-drinking': { icon: 'highball', note: '水と氷の量で、同じ一本が変わる。' },
+  'whisky-glass': { icon: 'snifter', note: '口の広さで、香りの届き方が変わる。' },
+};
 
-export const HOME_DOORS = [
-  { category: 'tea-leaves', mark: '葉', note: '産地と等級で、味はここまで変わる。', featured: 'chaba-grade-op-bop-ctc-yomikata' },
-  { category: 'how-to', mark: '淹', note: '同じ茶葉でも、淹れ方で別の一杯に。', featured: 'koucha-mizu-nansui-kousui' },
-  { category: 'teaware', mark: '器', note: '器が変わると、紅茶の時間が変わる。', featured: 'teacup-coffee-cup-chigai' },
-] as const;
+// 飲みもの別のページの「よく検索されている疑問」。キーは飲みものの slug。無い飲みものは欄を出さない。
+export const DRINK_QUESTIONS = {
+  tea: [
+    { slug: 'koucha-nisenme-degarashi-tanoshimikata', label: '紅茶の二煎目は飲める？' },
+    { slug: 'mizudashi-koucha-hozon-eisei-qa', label: '水出し紅茶は何日もつ？' },
+    { slug: 'tea-strainer-chakoshi-erabikata', label: '茶こしの名前と選び方' },
+  ],
+};
 
 // カテゴリページの冒頭の編集枠（D-0246）。すべて任意で、無いカテゴリは該当ブロックを出さない。
 //   spokes:    ハブ記事のあとに並べる主要記事（categories.ts の hub を指定したカテゴリで使う。seasonal が無ければちょうど5本。時期を問わない記事だけにする）
@@ -90,13 +98,19 @@ export function categoryEntryToday(now = new Date()) {
   return new Date(now.getTime() + 9 * 3600000).toISOString().slice(5, 10);
 }
 
+// 期間の判定（すべて MM-DD。from が to より後なら年をまたぐ）
+export function isMonthDayInPeriod(today, from, to) {
+  if (!isMonthDay(from) || !isMonthDay(to)) return false;
+  return from <= to ? from <= today && today <= to : today >= from || today <= to;
+}
+
 // カテゴリページの入口の slug を選ぶ。today は MM-DD。次の順で5本を埋める。
 //   (1) 期間中の seasonal（to が近い順）
 //   (2) spokes
 //   (3) まだ期間の来ていない seasonal（from が近い順。今年の期間が過ぎた記事は来年の分として後ろに回る）
 export function selectCategoryEntry(editorial, today) {
   const until = (monthDay) => (dayOfYear(monthDay) - dayOfYear(today) + 366) % 366;
-  const inPeriod = ({ from, to }) => (from <= to ? from <= today && today <= to : today >= from || today <= to);
+  const inPeriod = ({ from, to }) => isMonthDayInPeriod(today, from, to);
   const seasonal = editorial.seasonal ?? [];
   const current = seasonal.filter(inPeriod).sort((a, b) => until(a.to) - until(b.to));
   const upcoming = seasonal.filter((s) => !inPeriod(s)).sort((a, b) => until(a.from) - until(b.from));

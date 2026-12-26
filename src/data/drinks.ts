@@ -19,14 +19,47 @@ export const COMMON_CATEGORIES = ['gift', 'seasons'];
 // nameWords:  その飲みものを指す語（英字は大文字・小文字を区別しない）。飲みものの付け忘れの検査と、pinEnabled が false の
 //             飲みものの名前がピン・X の投稿文に出たときの停止に使う（D-0360）。紅茶の文にも出る「モルト」は入れない。
 //             見なくてよい飲みものは空にする
-// image（写真）・entry（入口の記事の slug）: 見た目のリニューアル（段4）で使う。決まるまで null
+//
+// ここから下は見た目の設定（段4）。飲みものを足すと、トップのカード・メニュー・/{slug}/ のページ・フッターが
+// ここの値から組み立てられる（components/DrinkCards.astro・pages/[drink]/index.astro・data/site.ts）。
+// null か省略なら、その欄を出さないか、名前から作った文を使う。
+// en:          「このサイトについて」の英文で使う名前
+// color:       帯・印・ボタンの色（#rrggbb の6桁）。重ねる文字の色は自動で決まる
+// image:       トップのカードと /{slug}/ の写真。imageFocus は切り出しの中心（object-position）。null なら無地
+// video:       /{slug}/ の写真の上で一度だけ再生する動画（始まりの絵を image とそろえる）
+// cardText:    カードの説明1行（公開中の飲みものが4つ以上のときは出ない）
+// lead・ctaLabel・pageTitle・pageDescription: /{slug}/ の説明・ボタン・title・description
+// entry:       「はじめる」の記事の slug（ちょうど3本。1本でも公開中でなければ欄ごと出ない）
+//              entryLabels・entryNotes は短い題と一言（同じ順。省略すると記事の title・description）
+// season〜:    季節の案内。seasonPost（行き先の記事の slug）が公開中で、seasonFrom〜seasonTo（MM-DD）の間だけ出る。
+//              ほかに seasonTitle・seasonText・seasonLabel（ボタン）
+// siteTitle〜englishScope: 公開中の飲みものがこれ1つのときの、サイト全体の言い回し
 export const DRINKS = [
   {
     slug: 'tea',
     name: '紅茶',
+    en: 'tea',
     color: '#98401a',
-    image: null,
-    entry: null,
+    image: '/hero/landscape/frame_01.webp',
+    imageAlt: '白いカップに紅茶を注ぐところ',
+    imageFocus: '76% 60%',
+    video: '/hero/hero-landscape.mp4',
+    cardText: '産地、淹れ方、カップ',
+    lead: 'なんとなく、で飲んでいた紅茶に。産地と、淹れ方と、カップの選び方をまとめています。',
+    ctaLabel: 'はじめての一杯を選ぶ',
+    pageTitle: '紅茶の選び方｜産地・淹れ方・ティーカップ',
+    pageDescription: '紅茶をはじめる人のための入口です。最初に読む3本と、茶葉と産地・淹れ方・器・お手入れのテーマ別の記事をまとめました。',
+    entry: ['koucha-kihon-no-irekata', 'sekai-sandai-koucha-towa', 'bone-china-jiki-touki-chigai'],
+    entryLabels: ['紅茶の淹れ方｜3つの基本と手順', '世界三大紅茶の違いと選び方', 'ティーカップの素材の基礎知識'],
+    entryNotes: ['まず、いつもの茶葉で一杯を淹れてみる。', '産地の名前と、香りの違いを結びつける。', '茶葉が決まってから、器を選ぶ。'],
+    seasonPost: null,
+    siteTitle: '紅茶とティーカップの静かな時間',
+    siteDescription: '紅茶を「なんとなく」から「自分で選べる一杯」へ。産地・淹れ方・器の違いを、はじめての人にもわかる順番で紹介します。',
+    scope: '紅茶とティーカップ',
+    scopeItems: '茶葉・茶器',
+    aboutTopics: '水出し紅茶のいれ方やアイスティー、ティーカップ・茶器の選び方',
+    aboutPurpose: '日々のティータイム',
+    englishScope: 'tea and teacups',
     categories: ['tea-leaves', 'how-to', 'teaware', 'care'],
     launched: true,
     isAlcohol: false,
@@ -36,9 +69,21 @@ export const DRINKS = [
   {
     slug: 'whisky',
     name: 'ウイスキー',
+    en: 'whisky',
     color: '#c47a24',
-    image: null,
-    entry: null,
+    image: '/images/drinks/whisky.webp',
+    imageAlt: '氷の入ったウイスキーのグラス',
+    imageFocus: '50% 60%',
+    video: null,
+    cardText: '種類、割り方、グラス',
+    lead: 'ラベルの言葉がわかると、棚の前で迷わなくなる。種類と、割り方と、グラスの選び方をまとめています。',
+    ctaLabel: 'はじめての一本を選ぶ',
+    pageTitle: 'ウイスキーの選び方｜種類・割り方・グラス',
+    pageDescription: 'ウイスキーをはじめる人のための入口です。種類と産地、飲み方・割り方、グラスと道具の記事をまとめました。お酒は20歳になってから。',
+    entry: ['whisky-malt-grain-blended-chigai', 'whisky-warikata-wariai-meyasu', 'whisky-glass-katachi-erabikata'],
+    entryLabels: ['モルト・グレーン・ブレンデッドの違い', '割り方と割合の目安', 'グラスの形と選び方'],
+    entryNotes: ['まず、ラベルの言葉の意味を知る。', 'ハイボール・水割り・ロックの量を決める。', '飲み方が決まってから、グラスを選ぶ。'],
+    seasonPost: null,
     categories: ['whisky-types', 'whisky-drinking', 'whisky-glass'],
     launched: false,
     isAlcohol: true,

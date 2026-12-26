@@ -34,7 +34,8 @@ ca = load("check-alcohol-article.py")
 check = td.check
 drinks_lib = ca.drinks_lib
 
-TOP = "お酒は二十歳になってから。20歳未満の方の飲酒は法律で禁じられています。"
+TOP = ("お酒は二十歳になってから。20歳未満の方の飲酒は法律で禁じられています。"
+       "妊娠中や授乳期の飲酒は、胎児・乳児の発育に悪影響を与えるおそれがあります。")
 BOTTOM = ("20歳未満の方の飲酒は法律で禁じられています。妊娠中や授乳期の飲酒は、胎児・乳児の発育に悪影響を与えるおそれがあります。"
           "飲酒運転は法律で禁止されています。お酒は適量を。")
 
@@ -323,7 +324,9 @@ def run_build(tmp):
     """whisky: 仮記事を種類・グラス・gift に入れた複製。共通カテゴリは gift だけに出て seasons には出ないこと等を見る。"""
     site = td.prepare(tmp, [lambda: td.tree_from_work(tmp, "whisky")])[0]
     posts = os.path.join(site, "src", "content", "posts")
-    tea = [os.path.basename(p)[:-3] for p in glob.glob(os.path.join(posts, "*.md"))]
+    td.keep_tea_posts(site)
+    tea = td.tea_posts(site)
+    td.set_launched(site)   # 公開開始前の飲みものの記事はページが作られないため（段4）
     td.write(os.path.join(posts, "kari-whisky-shurui.md"), SHURUI)
     td.write(os.path.join(posts, "kari-whisky-glass-erabikata.md"), GLASS.replace("category: whisky-glass", "category: gift"))
     code, out = td.build(tmp, site)

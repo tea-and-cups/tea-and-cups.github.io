@@ -1,0 +1,24 @@
+---
+// トップの飲みもののカード（段4）。公開中の飲みものの数で、列数・帯の太さ・説明の有無が決まる。
+//   1つ: 横いっぱいの1枚 ／ 2〜3つ: 横並び ／ 4つ以上: 帯と文字を細くし、説明を省く（6つ以上は2段）
+// お酒のカードには「お酒は20歳になってから」を必ず入れる。
+import AlcoholNotice from './AlcoholNotice.astro';
+import { drinkPath, drinkStyle } from '../data/site';
+const { drinks } = Astro.props;
+const compact = drinks.length >= 4;
+const columns = drinks.length <= 5 ? drinks.length : Math.ceil(drinks.length / 2);
+---
+<section class:list={['drink-cards', compact && 'drink-cards--compact', drinks.length === 1 && 'drink-cards--single']} style={`--columns:${columns}`} aria-label="飲みものから選ぶ">
+  {drinks.map((d, i) => (
+    <a class="drink-card" href={drinkPath(d.slug)} style={drinkStyle(d)}>
+      <span class="drink-card__band"><span class="drink-card__name">{d.name}</span></span>
+      <span class="drink-card__photo">
+        {d.image && <img src={d.image} alt={d.imageAlt ?? ''} style={`object-position:${d.imageFocus ?? '50% 50%'}`} width="1600" height="900" loading={i < 2 ? 'eager' : 'lazy'} fetchpriority={i === 0 ? 'high' : undefined} decoding="async" />}
+        {((!compact && d.cardText) || d.isAlcohol) && <span class="drink-card__label">
+          {!compact && d.cardText && <span class="drink-card__text">{d.cardText} <span aria-hidden="true">→</span></span>}
+          {d.isAlcohol && <AlcoholNotice position="card" />}
+        </span>}
+      </span>
+    </a>
+  ))}
+</section>

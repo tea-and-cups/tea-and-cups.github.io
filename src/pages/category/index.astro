@@ -1,16 +1,25 @@
 ---
 // テーマ（カテゴリ）一覧ページ。ヘッダーナビ「テーマ」の着地点。
-import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CategoryCard from '../../components/CategoryCard.astro';
 import { CATEGORIES } from '../../data/categories';
+import AgeMark from '../../components/AgeMark.astro';
+import { activeDrinks, categoryWording, drinksInCategory, drinkStyle, getPublishedPosts } from '../../data/site';
 
-const posts = await getCollection('posts', (p) => p.data.status === 'published');
+const posts = await getPublishedPosts();
 
 const themes = CATEGORIES.map((c) => ({
   category: c,
   count: posts.filter((p) => p.data.category === c.slug).length,
+  description: categoryWording(c, drinksInCategory(posts, c.slug)).description,
 })).filter((t) => t.count > 0);
+
+// 飲みものが2つ以上あるときは、飲みものごとに分け、最後にギフトと行事・季節を置く
+const drinks = activeDrinks(posts);
+const groups = drinks.length < 2 ? [{ themes }] : [
+  ...drinks.map((d) => ({ drink: d, themes: themes.filter((t) => d.categories.includes(t.category.slug)) })),
+  { name: '贈る・季節', themes: themes.filter((t) => !drinks.some((d) => d.categories.includes(t.category.slug))) },
+].filter((g) => g.themes.length > 0);
 
 const breadcrumbs = [{ label: 'ホーム', href: '/' }, { label: 'テーマ' }];
 
@@ -39,5 +48,5 @@ const jsonLd = [
   jsonLd={jsonLd}
 >
   <header class="category-hero"><div class="container"><p class="eyebrow">カテゴリ <em>Topics</em></p><h1>テーマから探す</h1><p>気になるテーマからお読みください。{themes.length}つのテーマから、今の一杯に近い入口を選べます。</p></div></header>
-  <section class="section"><div class="container"><ul class="category-cards">{themes.map((t, i) => <CategoryCard category={t.category} count={t.count} eager={i === 0} />)}</ul></div></section>
+  <section class="section"><div class="container">{groups.map((g, n) => <div class="theme-group">{(g.drink || g.name) && <h2 class="drink-heading" style={g.drink && drinkStyle(g.drink)}>{g.drink ? g.drink.name : g.name}{g.drink && <AgeMark drink={g.drink.slug} />}</h2>}<ul class="category-cards">{g.themes.map((t, i) => <CategoryCard category={t.category} count={t.count} description={t.description} eager={n === 0 && i === 0} />)}</ul></div>)}</div></section>
 </BaseLayout>

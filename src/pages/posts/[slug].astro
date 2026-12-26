@@ -1,15 +1,18 @@
 ---
-import { getCollection, render } from 'astro:content';
+import { render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostCard from '../../components/PostCard.astro';
 import AlcoholNotice from '../../components/AlcoholNotice.astro';
+import AgeMark from '../../components/AgeMark.astro';
 import { getCategory, categoryPath } from '../../data/categories';
 import { getDrink } from '../../data/drinks';
+import { noAlcoholLinkReason } from '../../data/no-alcohol-links';
 import { compareByDateDescThenSlugAsc } from '../../data/pagination';
+import { categoryTrail, drinksInCategory, getPublishedPosts, siteWording, visibleDrinks } from '../../data/site';
 
 // URL規約: /posts/{slug}/ 。slugはfrontmatterで手動固定（公開後変更禁止）
 export async function getStaticPaths() {
-  const posts = await getCollection('posts', (p) => p.data.status === 'published');
+  const posts = await getPublishedPosts();
   return posts.map((post) => ({
     params: { slug: post.data.slug },
     props: { post },
@@ -18,10 +21,16 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props;
 // 全記事はpropsで渡さずここで取得する（数千記事規模でビルド時のprops肥大を避けるため）
-const posts = await getCollection('posts', (p) => p.data.status === 'published');
+const allPosts = await getPublishedPosts();
+// 関連記事・次に読む・ハブの一覧は、同じ飲みものの記事の中だけで選ぶ（段4）
+const posts = allPosts.filter((p) => p.data.drink === post.data.drink);
 const { Content } = await render(post);
 // お酒の記事には、冒頭と末尾に注意表示を出す（D-0360）
-const { isAlcohol } = getDrink(post.data.drink);
+const drink = getDrink(post.data.drink);
+const { isAlcohol } = drink;
+// 若い読者や、妊娠中・授乳中の人に向けた記事では、お酒へのリンクを出さない（no-alcohol-links.ts）
+const hideAlcohol = !isAlcohol && noAlcoholLinkReason(post.data) !== null;
+const wording = siteWording(visibleDrinks(allPosts, hideAlcohol));
 const fmt = (d) =>
   `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 
@@ -64,14 +73,16 @@ const hubArticles = isHub
       .filter((p) => p.data.category === category.slug && p.data.slug !== post.data.slug)
       .sort(compareByDateDescThenSlugAsc)
   : [];
-const nextHref = category.hub && !isHub ? `/posts/${category.hub}/` : categoryPath(category.slug);
-const nextLabel = category.hub && !isHub ? `${category.name}の入口の記事を読む →` : `${category.name}の記事を見る →`;
+// ハブ記事が別の飲みもののもの（ギフトなど）なら使わず、カテゴリ一覧の自分の飲みものの所へ送る
+const hasHub = !isHub && posts.some((p) => p.data.slug === category.hub);
+const nextHref = hasHub ? `/posts/${category.hub}/` : `${categoryPath(category.slug)}${drinksInCategory(allPosts, category.slug).length >= 2 && !hideAlcohol ? `#${drink.slug}` : ''}`;
+const nextLabel = hasHub ? `${category.name}の入口の記事を読む →` : `${category.name}の記事を見る →`;
 const isComparison = /(hikaku|erabikata)/.test(post.data.slug);
 const [titleMain, ...titleRest] = post.data.title.split('｜');
 const titleDetail = titleRest.join('｜');
 const breadcrumbs = [
   { label: 'ホーム', href: '/' },
-  { label: category.name, href: `/category/${category.slug}/` },
+  ...categoryTrail(category, drink),
   { label: post.data.title },
 ];
 const siteUrl = Astro.site?.href;
@@ -115,6 +126,9 @@ const jsonLd = [
   breadcrumbs={breadcrumbs}
   jsonLd={jsonLd}
   pageClass={isComparison ? 'comparison-page' : 'standard-article-page'}
+  drink={drink.slug}
+  section={drink.categories.includes(category.slug) ? drink.slug : category.slug}
+  hideAlcohol={hideAlcohol}
 >
   <article class="article-shell container">
     <header class="article-header">
@@ -122,24 +136,24 @@ const jsonLd = [
       <h1>{isComparison || !titleDetail ? post.data.title : <Fragment>{titleMain}<span class="article-title-detail"><span aria-hidden="true">｜</span>{titleDetail}</span></Fragment>}</h1>
       <p class="article-lead">{post.data.description}</p>
       <p class="post-meta"><time datetime={post.data.date.toISOString()}>公開 {fmt(post.data.date)}</time>{post.data.updated.valueOf() !== post.data.date.valueOf() && <Fragment>　<time datetime={post.data.updated.toISOString()}>更新 {fmt(post.data.updated)}</time></Fragment>}</p>{isAlcohol && <AlcoholNotice />}
-      <figure class="hero-figure">
+      <figure class={isAlcohol ? 'hero-figure hero-figure--whole' : 'hero-figure'}>
         <img src={post.data.hero} alt={post.data.title} class="hero-image" width="1200" height="630" fetchpriority="high" decoding="async" />
         <figcaption class="hero-note">イメージ画像</figcaption>
       </figure>
     </header>
     <div class="article-content"><Content /></div>{isAlcohol && <AlcoholNotice position="bottom" />}
-    {isHub && hubArticles.length > 0 && <section class="hub-articles" aria-labelledby="hub-articles-title"><h2 id="hub-articles-title">「{category.name}」の記事一覧</h2><p>このテーマの記事をまとめています（{hubArticles.length}本）。</p><ul>{hubArticles.map((p) => <li><a href={`/posts/${p.data.slug}/`}>{p.data.title}</a></li>)}</ul></section>}
+    {isHub && hubArticles.length > 0 && <section class="hub-articles" aria-labelledby="hub-articles-title"><h2 id="hub-articles-title">「{category.name}」の記事一覧</h2><p>このテーマの記事をまとめています（{hubArticles.length}本）。</p><ul>{hubArticles.map((p) => <li><a href={`/posts/${p.data.slug}/`}>{p.data.title}<AgeMark drink={p.data.drink} /></a></li>)}</ul></section>}
     <aside class="article-end-cta">
       <p class="eyebrow">次に読む</p>
       <h2>自分に合う一杯を、もう少し探す</h2>
-      <p>{category.hub && !isHub ? `「${category.name}」の入口になる記事から、関連する読みものをたどれます。` : `「${category.name}」の記事から、今日の気分に合う読みものを選べます。`}</p>
+      <p>{hasHub ? `「${category.name}」の入口になる記事から、関連する読みものをたどれます。` : `「${category.name}」の記事から、今日の気分に合う読みものを選べます。`}</p>
       <a class="btn btn--primary" href={nextHref}>{nextLabel}</a>
     </aside>
   </article>
 
   <aside class="site-operator">
     <h2>このサイトについて</h2>
-    <p>「琥珀時間」は、紅茶とティーカップにまつわる実用的な情報をお届けするメディアです。紹介する茶葉・茶器は、実際に調べた情報や一般的な評価をもとに選定しており、体験の捏造は行いません。</p>
+    <p>「琥珀時間」は、{wording.scope}にまつわる実用的な情報をお届けするメディアです。紹介する{wording.items}は、実際に調べた情報や一般的な評価をもとに選定しており、体験の捏造は行いません。</p>
     <p>琥珀時間の記事と画像は、AIが下調べ・執筆・作成しています。記事内の画像は、特記のない限りAIで作成したイメージです。</p>
     <p><a href="/about/">運営者情報を見る</a></p>
   </aside>
