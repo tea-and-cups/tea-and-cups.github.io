@@ -32,7 +32,7 @@ FILM_TEMPLATE = TEMPLATES / "film-planA.html"
 INDEX_TEMPLATE = TEMPLATES / "index.html"
 CAMS = ("b-mug", "b-col", "t-aft", "f-gift")
 CONST_FROM = 4   # 区間の始まりを JS の定数（E0 など）に持つのは、5つ目（E）以降の区間とエンドカード（案Aの E0〜H0 と同じ）。cues の秒は「E0 + 0.25」の式で書ける
-CREDIT = "画像・文・ナレーション　AIの紅茶案内人"   # AI表示の文言（型の定数。qa が画面の字と照合する）
+CREDIT = "画像・文・ナレーション　琥珀時間の案内人（AI）"   # AI表示の文言（型の定数。qa が画面の字と照合する）
 LOGO_D, LOGO_CX, LOGO_CY = 520, 540, 960       # エンドカードのロゴ（直径・中心）
 # 点（lead の circle）: 明るい中の半径と、その外に足す濃い縁取りの太さ（どちらも lead の r に対する比）。
 # 縁取りの色はテンプレートの .lead circle の stroke。背景に左右されず見えるための型（2026-10-28 (d)・qa の pointing_contrast が測る）

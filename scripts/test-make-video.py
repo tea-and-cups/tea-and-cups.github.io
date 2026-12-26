@@ -50,8 +50,9 @@ from video.runtime import PROJECT_ROOT  # noqa: E402
 ROOT = Path(PROJECT_ROOT)
 LISTEN = ROOT / "output" / "videos" / "_listen-2026-10-28" / "tts" / "raw"
 VIDEO1 = ROOT / "output" / "videos" / "video-1"
-# 動画2の composition/compositions/film.html（2026-10-28 に書き出したもの）の sha256。片付け（D-0342）の前に控えた値
-V2_COMP_FILM_SHA256 = "73206335223a4344061bb2ee3427e378b7b90cdcf63fa7ee4867a5aaddc20c3d"
+# 動画2の composition/compositions/film.html（2026-10-28 に書き出したもの）の sha256。片付け（D-0342）の前に控えた値を、
+# エンドカードの名乗りの変更（D-0361）の分だけ置き換えた。名乗りを元に戻した出力は、控えた値 73206335…0c3d と一致する
+V2_COMP_FILM_SHA256 = "f029157d1773e22ec91094afa5af1260f13aa5962ad337915cc52cf34fe5465b"
 OLD_LINE = {"r1_max_db": None}   # (a) の線（大きさを見ない）
 # 声の入力（candidates.md の B-1・A-1 の句に、句 A・B の残りを合わせた文全体）
 CASES = {"K_B-1": ("えらぶかぎは、場面、手入れ、好み。", 3.3), "K_A-2": ("えらぶ鍵は、ばめん、ていれ、このみ。", 3.7),
@@ -433,7 +434,7 @@ def test_parts():
     # 比べる相手は動画2の composition の film.html（書き出したもの）。片付け（D-0342）で composition を消したため、消す前に控えた sha256 と比べる
     comp_path = VIDEO2 / "composition" / "compositions" / "film.html"
     comp_sha = hashlib.sha256(comp_path.read_bytes()).hexdigest() if comp_path.exists() else V2_COMP_FILM_SHA256
-    check("部品の形: 作った film.html が動画2の composition の film.html とバイト単位で同じ（sha256 73206335…0c3d）",
+    check("部品の形: 作った film.html が動画2の composition の film.html と名乗りの変更を除いてバイト単位で同じ（sha256 f029157d…465b）",
           comp_sha == V2_COMP_FILM_SHA256
           and hashlib.sha256(film.render_film(gen).replace("\n", "\r\n").encode("utf-8")).hexdigest() == V2_COMP_FILM_SHA256)
     check("部品の形: 動画2の部品は8つ（A〜H）で、最後はエンドカード", [s["letter"] for s in summary] == list("ABCDEFGH") and summary[-1]["scene"] == "endcard")
@@ -441,10 +442,10 @@ def test_parts():
           film.answer_letter(hand) == "G" and film.section_letters(hand)[-1] == "H" and film.const_letters(film.section_letters(hand)) == list("EFGH")
           and film.answer_letter(json.loads((VIDEO1 / "video-1.film.json").read_text(encoding="utf-8"))) == "G")
     # 動画1の composition（11:57 に組んだもの）は、そのあとの型の更新（14:10）の前の出力で、今の型の出力とは元から違う。比べる相手は、区間の数を一般化する前の
-    # film.py・型で動画1の film.json を描いた出力の sha256（2026-10-28・reports/2026-10-28-15.md）
+    # film.py・型で動画1の film.json を描いた出力の sha256（2026-10-28・reports/2026-10-28-15.md）を、名乗りの変更（D-0361）の分だけ置き換えた値。名乗りを元に戻した出力は 29c112ea…29ba と一致する
     v1 = film.render_film(json.loads((VIDEO1 / "video-1.film.json").read_text(encoding="utf-8"))).replace("\n", "\r\n").encode("utf-8")
-    check("区間の数の一般化: 動画1の film.json から描いた film.html が、一般化の前の型の出力と同じ（sha256 29c112ea…29ba）",
-          hashlib.sha256(v1).hexdigest() == "29c112ea396eb35514c78bad91f95fcdca2568ef307103d878c656cb526a29ba")
+    check("区間の数の一般化: 動画1の film.json から描いた film.html が、名乗りの変更を除いて一般化の前の型の出力と同じ（sha256 c2f312ad…091a）",
+          hashlib.sha256(v1).hexdigest() == "c2f312adcbd5aae7607c8a04823217040d43e49e4f0db8cab0d04250d410091a")
 
     # qa_text_sync: 予定秒と領域は同じ。声は句の頭で指したときの句（カードの2・3枚目は句の途中の語なので句の頭 11.8 になる）。名前は id で始まる
     th, tg = hand["qa_text_sync"][1:], gen["qa_text_sync"][1:]

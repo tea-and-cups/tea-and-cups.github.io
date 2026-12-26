@@ -126,6 +126,12 @@ def category_error(drink, category):
         drink, config["default"], category, "・".join(allowed))
 
 
+def awaiting_launch(front):
+    """設定が正しく読めたうえで、公開開始前（launched が false）の飲みものの記事か。未知の飲みものは False。"""
+    config = load_drinks()["drinks"].get(drink_slug(front))
+    return config is not None and not config["launched"]
+
+
 def launch_error(front):
     """公開開始前の飲みものの記事なら、その説明（公開してよければ None）。"""
     drink = drink_slug(front)

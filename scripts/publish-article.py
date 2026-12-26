@@ -16,7 +16,7 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
            行が無ければ不合格。新規公開だけにかける。D-0275）
        check-article-portability.py <slug>
        check-product-link-presence.py <slug> --min N --new
-         （N は category で切り替える。gift・teaware は3点、それ以外は1点。
+         （N は category で切り替える。gift・teaware・whisky-glass は3点、それ以外は1点。
            categoryを読めなければ3点。D-0248。--new は初回公開だけに付け、
            af.moshimo.com のリンクを含む記事を不合格にする。D-0260）
        check-fact-source.py <slug>
@@ -33,6 +33,8 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
      ピンを出さない飲みもの（site/src/data/drinks.ts の pinEnabled が false）の記事では実行しない
      （D-0359。ほかの検査はすべて実行する）。公開開始前の飲みもの（launched が false）の記事は、
      チェック群より前にNGで中断する。drinks.ts を true に変えるだけで公開できるようになる。
+     --dry-run のときだけは「公開開始前のため、本番の公開は止まります」を出して残りのチェックへ進む
+     （公開開始の前に下書きを仕上げるため・D-0361。設定を読めない・未知の飲みものは --dry-run でも中断する）。
      ※quality-reviewer依頼前にも同じチェックを実行する運用は変えない。
        ここでの再実行は、レビュー往復中のEditで内容が変わっている可能性が
        あるための最終確認である。
@@ -231,7 +233,7 @@ PRE_PUBLISH_CHECKS = [
     # 行が無ければ止める（D-0275）。行が無い記事は先行ピンの候補から漏れ続けるため。
     ("check-advance-pin-today.py", True, ["--require-row"]),
     ("check-article-portability.py", True, []),
-    # 商品点数の必須数はカテゴリで切り替える（gift・teaware=3、それ以外=1・D-0248）。
+    # 商品点数の必須数はカテゴリで切り替える（gift・teaware・whisky-glass=3、それ以外=1・D-0248）。
     # 実際の --min は publish_checks() が category から決めて差し替える（この3は既定値）。
     # 週次の健全性チェックは引数なし（1点以上）で実行する。
     ("check-product-link-presence.py", True, ["--min", "3"]),
@@ -275,10 +277,13 @@ RE_STATUS = re.compile(r"^(\s*status:\s*)(\S+)[ \t]*(?=\r?$)", re.M)
 RE_CATEGORY = re.compile(r"^(\s*category:\s*)(\S+)[ \t]*(?=\r?$)", re.M)
 RE_UPDATED = re.compile(r"^(\s*updated:\s*)(\S+)[ \t]*(?=\r?$)", re.M)
 
-# 商品点数の必須数（D-0248）。gift・teaware は購入検討が主の題材のため3点必須、
+# 商品点数の必須数（D-0248）。gift・teaware・whisky-glass（D-0361）は購入検討が主の題材のため3点必須、
 # それ以外のカテゴリは1点以上。categoryを読めなければ厳しい側（3点）に倒す。
-STRICT_PRODUCT_CATEGORIES = ("gift", "teaware")
+STRICT_PRODUCT_CATEGORIES = ("gift", "teaware", "whisky-glass")
 JST = timezone(timedelta(hours=9))
+
+# 公開開始前の飲みものの記事を --dry-run で確かめたときに必ず出す1行（D-0361）
+PRE_LAUNCH_NOTICE = "【注意】公開開始前のため、本番の公開は止まります（drinks.ts の launched が false）"
 
 
 def read_category(path):
@@ -296,7 +301,7 @@ def read_category(path):
 
 
 def required_products(category):
-    """category に応じた商品点数の必須数（gift・teaware=3、それ以外=1、不明=3）。"""
+    """category に応じた商品点数の必須数（gift・teaware・whisky-glass=3、それ以外=1、不明=3）。"""
     if category is None or category in STRICT_PRODUCT_CATEGORIES:
         return 3
     return 1
@@ -320,6 +325,14 @@ def check_drink_launch(path):
     if error:
         return False, "  NG  飲みものの公開開始の確認: %s" % error
     return True, "  OK  飲みものの公開開始の確認"
+
+
+def awaiting_launch(path):
+    """公開開始前の飲みものの記事か（--dry-run だけ先へ進めるための判定・D-0361）。設定を読めないときは False。"""
+    try:
+        return drinks_lib.awaiting_launch(drinks_lib.read_front(path) or {})
+    except drinks_lib.DrinksError:
+        return False
 
 
 def publish_checks(draft_path):
@@ -1912,8 +1925,9 @@ def _run(attempt):
     # 2. 公開前チェック群
     out("2. 公開前チェック群")
     launch_ok, launch_line = check_drink_launch(draft_path)
-    out(launch_line)
-    if not launch_ok:
+    pre_launch = not launch_ok and dry_run and awaiting_launch(draft_path)
+    out("  " + PRE_LAUNCH_NOTICE if pre_launch else launch_line)
+    if not launch_ok and not pre_launch:
         attempt["failed_check"] = "drink-launch"
         return abort("公開開始前の飲みものの記事のため、以降の処理（status書き換え・コピー・commit・push）は一切実行していません")
     new_checks = publish_checks(draft_path)
@@ -1974,6 +1988,8 @@ def _run(attempt):
             out("6. [dry-run] git push は差分なしのためスキップする（origin/main と同一）")
         else:
             out("6. [dry-run] git push（現在 origin/main より %d コミット先行）" % ahead)
+        if pre_launch:
+            out(PRE_LAUNCH_NOTICE)
         out("=== dry-run 完了（3〜6は実行していません） ===")
         return 0
 
