@@ -55,6 +55,9 @@
      post-pins-to-buffer.py）に漂白剤類の語があるのに、製品の表示・説明書の注意が無いものはNG。
      画像の文字・Pinterest の説明文は対象外。語の一覧と判定は check-fact-source.py の
      chemical_caution_hits（post-x-standalone.py と共有）。先行ピン・差し替えピンのモードでも見る。
+  8. ピン・SNSに出さない飲みものの名前（D-0360・ピン563以降）: 画像の文字・タイトル・説明文・X用説明文・
+     Threads用問いかけに、ウイスキー等の名前（drinks.ts の nameWords）があればNG。先行ピン・差し替えピンの
+     モードでも見る。
 
 先行ピンのモード（--advance-pin <ピン番号>・D-0256・D-0275）:
   先行ピン（ピンmdに「- 先行ピン作成日:」行があるもの）は既存記事へ足す1枚で、台帳に行を
@@ -104,6 +107,10 @@ _spec_fs = importlib.util.spec_from_file_location(
 )
 fs = importlib.util.module_from_spec(_spec_fs)
 _spec_fs.loader.exec_module(fs)
+
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+import drinks_lib  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 PINS_DIR = os.path.join(ROOT, "output", "pins")
@@ -582,6 +589,35 @@ def check_pin_chemical(files, heading, start=None):
     return ng_messages
 
 
+# ピン・SNSに出さない飲みものの名前（D-0360）。導入時に未作成だった最小の番号以降
+DRINK_NAME_FROM_PIN = 563
+
+
+def check_drink_names(files, heading):
+    """ピン563以降の文に、ピン・SNSに出さない飲みものの名前が無いかを検査する。戻り値: NGメッセージのリスト。
+    対象のピンが無ければ何も表示しない。"""
+    targets = [p for p in files if (m := RE_PIN_NUMBER.search(os.path.basename(p))) and int(m.group(1)) >= DRINK_NAME_FROM_PIN]
+    if not targets:
+        return []
+    print()
+    print("=== %s. ピン・SNSに出さない飲みものの名前（D-0360・ピン%d以降） ===" % (heading, DRINK_NAME_FROM_PIN))
+    ng_messages = []
+    for path in targets:
+        with open(path, encoding="utf-8") as f:
+            fields = pin_advice_fields(f.read())
+        for label, text in fields:
+            names = drinks_lib.no_pin_names(text)
+            if names:
+                message = "%s: %s「%s」に%s" % (os.path.basename(path), label, text, "・".join(names))
+                print("  [NG] " + message)
+                ng_messages.append(message)
+    if ng_messages:
+        print("       " + drinks_lib.NAME_FIX_HINT)
+    else:
+        print("  OK: 対象%d件に名前なし" % len(targets))
+    return ng_messages
+
+
 def find_pin_files(slug):
     pattern = os.path.join(PINS_DIR, "*-%s-*.md" % slug)
     return sorted(glob.glob(pattern))
@@ -671,6 +707,7 @@ def check_advance_pin(pin_num, advice_check=True):
         print("=== 5. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
         ng.extend(check_pin_advice(entry["slug"], files=[path], published_first=True))
     ng.extend(check_pin_chemical([path], "6"))
+    ng.extend(check_drink_names([path], "7"))
     return ng
 
 
@@ -859,6 +896,7 @@ def main():
     print("=== 6. 助言の出典チェック（S-0037 候補B・ピン%d以降） ===" % ADVICE_FROM_PIN)
     ng.extend(check_pin_advice(slug, files=pin_files, published_first=False))
     ng.extend(check_pin_chemical(pin_files, "7"))
+    ng.extend(check_drink_names(pin_files, "8"))
 
     print()
     if ng:

@@ -23,6 +23,8 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
        check-fact-source.py <slug> --advice
          （保存・衛生・安全・手入れの助言の候補に処置が記録されているか。--revise でもNG。L097・D-0328）
        check-source-fetched.py <slug>
+       check-alcohol-article.py <slug> --new
+         （お酒の記事の表現と、飲みものの付け忘れ。--new は初回公開だけに付け、付け忘れを見る。D-0360）
        check-pin-image-naming.py
        check-pin-image-style.py <slug>
        check-anchor-consistency.py <slug>
@@ -100,7 +102,7 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
        既にあれば posts側と一致するか確認するだけで上書きはしない）。
     2. Editツールで output/articles/<slug>.md を直接修正する。
     3. python site/scripts/publish-article.py --revise <slug> --dry-run
-       公開前チェック（Pin・SNS投稿文関連を除いた6本）と変更差分を確認する。
+       公開前チェック（Pin・SNS投稿文関連を除いた7本）と変更差分を確認する。
     4. quality-reviewer サブエージェントに変更箇所と前後の整合性を確認させる。
        「公開可」が返ったら python site/scripts/record-article-review.py <slug> --kind revise を
        実行する（title・description だけの変更も同じ。記録が無いと5が止まる・D-0349）。
@@ -119,9 +121,9 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
     公開中の記事を、公開開始前の飲みもの（drinks.ts の launched が false）へ変える改修も中断する（D-0359）。
     posts側の対象記事が git の HEAD と違えば、--prepare-revise・--revise とも入口で止める
     （posts側を直接編集した改修を通さない。posts側を戻して --prepare-revise からやり直す・L096・D-0328）。
-    公開前チェックは10本から check-pin-image-naming・check-pin-image-style・
+    公開前チェックは11本から check-pin-image-naming・check-pin-image-style・
     check-x-post-length（Pin・SNS投稿文は再公開で変わらないため）と
-    check-advance-pin-today --require-row（新規公開だけにかけるため・D-0275）を除いた6本。
+    check-advance-pin-today --require-row（新規公開だけにかけるため・D-0275）を除いた7本。
     商品リンクの基準は「公開中（posts側）の点数以上・上限3」（--min min(3, N)）。
     公開中が0点の記事は商品リンクのチェックを省く（減らしようが無いため）。
     本番実行時は下書きの updated を再公開日（日本時間）へ書き換えたうえで、
@@ -239,6 +241,9 @@ PRE_PUBLISH_CHECKS = [
     # generate-script-index.py が文字列リテラルとして読むため、ADVICE_CHECK と同じ値を直書きする。
     ("check-fact-source.py", True, ["--advice"]),
     ("check-source-fetched.py", True, []),
+    # お酒の記事の表現の検査（D-0360）。お酒でない記事は素通りする。新規公開では publish_checks() が --new を付け、
+    # 全記事について飲みもの（drink）の付け忘れも見る。
+    ("check-alcohol-article.py", True, []),
     ("check-pin-image-naming.py", False, []),
     ("check-pin-image-style.py", True, []),
     ("check-anchor-consistency.py", True, []),
@@ -333,6 +338,8 @@ def publish_checks(draft_path):
             continue
         if name == "check-product-link-presence.py":
             extra_args = ["--min", str(n), "--new"]
+        elif name == "check-alcohol-article.py":
+            extra_args = ["--new"]
         checks.append((name, takes_slug, extra_args))
     return checks
 

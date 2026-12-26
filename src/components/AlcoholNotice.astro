@@ -1,0 +1,15 @@
+---
+// お酒の注意表示（D-0360）。お酒の記事・お酒の記事が並ぶカテゴリページのほか、飲みものの入口やカードにも使える。
+// position: 'top'（冒頭・一覧用の短い文）／ 'bottom'（記事の末尾用の文）
+// 見た目は style 属性で持つ。CSS ファイルに書くと、注意表示を出さないページの HTML（CSS のファイル名）まで変わるため。
+// 「20歳以上ですか？」のような、答えないと読めない画面は作らない（楽天アフィリエイトが閲覧制限のあるサイトを禁止しているため）。
+const TEXT = {
+  top: 'お酒は二十歳になってから。20歳未満の方の飲酒は法律で禁じられています。',
+  bottom:
+    '20歳未満の方の飲酒は法律で禁じられています。妊娠中や授乳期の飲酒は、胎児・乳児の発育に悪影響を与えるおそれがあります。飲酒運転は法律で禁止されています。お酒は適量を。',
+};
+const { position = 'top' } = Astro.props;
+// 末尾用は、すぐ下の「次に読む」と幅をそろえる
+const margin = position === 'bottom' ? '2rem auto 0;max-width:700px' : '1.25rem 0';
+---
+<p class="alcohol-notice" role="note" style={`margin:${margin};padding:.7rem 1rem;border:1px solid var(--color-line);border-left:4px solid var(--color-amber);background:var(--color-ivory);color:var(--color-brown);font-family:var(--font-sans);font-size:15px;line-height:1.8;text-align:left`}>{TEXT[position]}</p>

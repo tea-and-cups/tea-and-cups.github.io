@@ -2,7 +2,9 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostCard from '../../components/PostCard.astro';
+import AlcoholNotice from '../../components/AlcoholNotice.astro';
 import { getCategory, categoryPath } from '../../data/categories';
+import { getDrink } from '../../data/drinks';
 import { compareByDateDescThenSlugAsc } from '../../data/pagination';
 
 // URL規約: /posts/{slug}/ 。slugはfrontmatterで手動固定（公開後変更禁止）
@@ -18,6 +20,8 @@ const { post } = Astro.props;
 // 全記事はpropsで渡さずここで取得する（数千記事規模でビルド時のprops肥大を避けるため）
 const posts = await getCollection('posts', (p) => p.data.status === 'published');
 const { Content } = await render(post);
+// お酒の記事には、冒頭と末尾に注意表示を出す（D-0360）
+const { isAlcohol } = getDrink(post.data.drink);
 const fmt = (d) =>
   `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 
@@ -117,13 +121,13 @@ const jsonLd = [
       <a class="post-category category-label" href={`/category/${category.slug}/`}>{category.name}</a>
       <h1>{isComparison || !titleDetail ? post.data.title : <Fragment>{titleMain}<span class="article-title-detail"><span aria-hidden="true">｜</span>{titleDetail}</span></Fragment>}</h1>
       <p class="article-lead">{post.data.description}</p>
-      <p class="post-meta"><time datetime={post.data.date.toISOString()}>公開 {fmt(post.data.date)}</time>{post.data.updated.valueOf() !== post.data.date.valueOf() && <Fragment>　<time datetime={post.data.updated.toISOString()}>更新 {fmt(post.data.updated)}</time></Fragment>}</p>
+      <p class="post-meta"><time datetime={post.data.date.toISOString()}>公開 {fmt(post.data.date)}</time>{post.data.updated.valueOf() !== post.data.date.valueOf() && <Fragment>　<time datetime={post.data.updated.toISOString()}>更新 {fmt(post.data.updated)}</time></Fragment>}</p>{isAlcohol && <AlcoholNotice />}
       <figure class="hero-figure">
         <img src={post.data.hero} alt={post.data.title} class="hero-image" width="1200" height="630" fetchpriority="high" decoding="async" />
         <figcaption class="hero-note">イメージ画像</figcaption>
       </figure>
     </header>
-    <div class="article-content"><Content /></div>
+    <div class="article-content"><Content /></div>{isAlcohol && <AlcoholNotice position="bottom" />}
     {isHub && hubArticles.length > 0 && <section class="hub-articles" aria-labelledby="hub-articles-title"><h2 id="hub-articles-title">「{category.name}」の記事一覧</h2><p>このテーマの記事をまとめています（{hubArticles.length}本）。</p><ul>{hubArticles.map((p) => <li><a href={`/posts/${p.data.slug}/`}>{p.data.title}</a></li>)}</ul></section>}
     <aside class="article-end-cta">
       <p class="eyebrow">次に読む</p>

@@ -471,7 +471,8 @@ def run_publish_cases(before, after):
     ran = re.findall(r"^  OK  (check-\S+\.py)", out, re.M)
     check("外れるのはピン系の3本だけ", "ピン系の3本" in out and ran == [
         "check-advance-pin-today.py", "check-article-portability.py", "check-product-link-presence.py",
-        "check-fact-source.py", "check-fact-source.py", "check-source-fetched.py", "check-anchor-consistency.py"], repr(ran))
+        "check-fact-source.py", "check-fact-source.py", "check-source-fetched.py", "check-alcohol-article.py",
+        "check-anchor-consistency.py"], repr(ran))
     code, out = publish(after, TEA_DRAFT)
     check("紅茶の記事はピンが無いと NG のまま", code == 1 and "NG  check-pin-image-style.py" in out, out)
     print(ng_lines(out))

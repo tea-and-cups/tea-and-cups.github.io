@@ -17,6 +17,7 @@ r"""飲みものの設定（site/src/data/drinks.ts）の読み取りと、ピ�
 
 import os
 import re
+import unicodedata
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
@@ -27,6 +28,10 @@ POSTS_DIR = os.path.join(ROOT, "site", "src", "content", "posts")
 HELD_PREFIX = "HELD_DRINK_NO_PIN"
 NO_PIN_REASON = "ピン・SNSを出さない飲みものの記事です（site/src/data/drinks.ts の pinEnabled・D-0359）"
 HELD_NEXT_ACTION = "投稿しない。output/pins/ のピンmdが誤って作られたものなら消す（drinks.ts の pinEnabled・D-0359）"
+
+NAME_FIX_HINT = "直し方: その語を外す（ピン・SNSに出さない飲みものの名前。drinks.ts の nameWords・D-0360）"
+# 飲みものの名前を含むが、飲みものではない語（菓子・料理の名前）
+NOT_DRINK_NAME_RE = re.compile(r"バタースコッチ|スコッチエッグ")
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 FRONTMATTER_RE = re.compile(r"\A\ufeff?---\r?\n(.*?)\r?\n---\s*(?:\r?\n|\Z)", re.S)
@@ -53,7 +58,7 @@ def _array(text, name):
 
 def load_drinks(path=None):
     """drinks.ts を読む。戻り値: {"default": slug, "common": [カテゴリ], "drinks": {slug: 設定}}。
-    設定のキーは name・categories・launched・isAlcohol・pinEnabled。1件でも欠けていれば DrinksError。"""
+    設定のキーは name・categories・launched・isAlcohol・nameWords・pinEnabled。1件でも欠けていれば DrinksError。"""
     path = path or DRINKS_TS
     if path in _CACHE:
         return _CACHE[path]
@@ -78,6 +83,7 @@ def load_drinks(path=None):
             "categories": _strings(field(r"\[(.*?)\]", "categories")),
             "launched": field(r"(true|false)\b", "launched") == "true",
             "isAlcohol": field(r"(true|false)\b", "isAlcohol") == "true",
+            "nameWords": _strings(field(r"\[(.*?)\]", "nameWords")),
             "pinEnabled": field(r"(true|false)\b", "pinEnabled") == "true",
         }
     slugs = _array(text, "DRINK_SLUGS")
@@ -170,6 +176,23 @@ def blocked_file(path):
             return blocked_slug(f.read())
     except OSError:
         return None
+
+
+def name_hits(text, drink):
+    """text に出る、飲みもの drink（slug）を指す語のリスト（出た回数だけ並ぶ。無ければ空）。語は drinks.ts の nameWords。
+    英字の語は、語の頭から始まるときだけ数える（butterscotch を scotch と数えない）。"""
+    words = load_drinks()["drinks"][drink]["nameWords"]
+    if not words:
+        return []
+    plain = NOT_DRINK_NAME_RE.sub("", unicodedata.normalize("NFKC", text or ""))
+    pattern = "|".join((r"(?<![A-Za-z])" if w.isascii() else "") + re.escape(w) for w in words)
+    return re.findall(pattern, plain, re.I)
+
+
+def no_pin_names(text):
+    """text に出る、ピン・SNSに出さない飲みものの名前（重複なし・出た順）。投稿文の検査に使う（D-0360）。"""
+    drinks = load_drinks()["drinks"]
+    return list(dict.fromkeys(n for slug, d in drinks.items() if not d["pinEnabled"] for n in name_hits(text, slug)))
 
 
 def held_line(prefix, nums):

@@ -62,6 +62,7 @@ r"""X の「記事なし投稿」（記事リンクもピン画像も付けな�
     求める（D-0357・send_advice_sentences）
   - 薬剤の注意書き（L154）: 漂白剤類の語があるのに、表示・説明書の注意が本文に無いものは NG
     （語の一覧と判定は check-fact-source.py の chemical_caution_hits）
+  - ピン・SNSに出さない飲みもの（ウイスキー等）の名前が本文に無い（語は drinks.ts の nameWords・D-0360）
   - ID（XS-NNNN）が他の件・他のファイルと重複しない。予定日がファイルの週（月〜日）に入る
 
 終了コード: 0=正常（送らなかった件があっても理由つきで0）/ 1=検査NG・createPost の拒否・入力不備 / 2=使い方
@@ -260,6 +261,9 @@ def text_problems(text, material=None, posts_dir=None):
     chemicals = fs.chemical_caution_hits(text)
     if chemicals:
         problems.append("%s。%s" % (fs.chemical_caution_message(chemicals), fs.CHEM_FIX_HINT))
+    names = drinks_lib.no_pin_names(text)
+    if names:
+        problems.append("ピン・SNSに出さない飲みものの名前（%s）。%s" % ("・".join(names), drinks_lib.NAME_FIX_HINT))
     if material is not None:
         problems.extend(advice_problems(text, material, posts_dir))
         for slug in sorted(set(MATERIAL_SLUG_RE.findall(material))):

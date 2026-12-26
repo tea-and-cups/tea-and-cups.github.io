@@ -13,8 +13,12 @@ export const COMMON_CATEGORIES = ['gift', 'seasons'];
 // categories: その飲みものの記事だけが使えるカテゴリ
 // launched:   公開を始めているか。false の飲みものの記事は publish-article.py が新規公開を止める。
 //             ウイスキーは、見た目のリニューアル（段4）の最後に true へ変えると公開できる
-// isAlcohol:  お酒かどうか
+// isAlcohol:  お酒かどうか。true の飲みものは、記事とカテゴリページに注意表示が出て（AlcoholNotice.astro）、
+//             公開前に表現の検査がかかる（scripts/check-alcohol-article.py・D-0360）
 // pinEnabled: ピン・X・Threads・動画に出すかどうか。false の飲みものの記事は、ピン無しで公開し、どの投稿にも流さない
+// nameWords:  その飲みものを指す語（英字は大文字・小文字を区別しない）。飲みものの付け忘れの検査と、pinEnabled が false の
+//             飲みものの名前がピン・X の投稿文に出たときの停止に使う（D-0360）。紅茶の文にも出る「モルト」は入れない。
+//             見なくてよい飲みものは空にする
 // image（写真）・entry（入口の記事の slug）: 見た目のリニューアル（段4）で使う。決まるまで null
 export const DRINKS = [
   {
@@ -26,6 +30,7 @@ export const DRINKS = [
     categories: ['tea-leaves', 'how-to', 'teaware', 'care'],
     launched: true,
     isAlcohol: false,
+    nameWords: [],
     pinEnabled: true,
   },
   {
@@ -37,6 +42,8 @@ export const DRINKS = [
     categories: ['whisky-types', 'whisky-drinking', 'whisky-glass'],
     launched: false,
     isAlcohol: true,
+    nameWords: ['ウイスキー', 'ウィスキー', 'ウヰスキー', 'ハイボール', 'スコッチ', 'バーボン', 'シングルモルト',
+      'whisky', 'whiskey', 'highball', 'scotch', 'bourbon'],
     pinEnabled: false,
   },
 ];
