@@ -2,9 +2,9 @@
 // 飲みもの別のページ（/tea/・/whisky/ …。段4）。公開中の飲みもの（data/site.ts の activeDrinks）の数だけ作られる。
 // 中身は drinks.ts の設定と、editorial.ts の THEME_CARDS・DRINK_QUESTIONS から組み立てる。
 // 記事が足りない欄・設定の無い欄は、欄ごと出さない。
+// お酒の「20歳から」の印は、上に注意表示（AlcoholNotice）があるため、このページの行には付けない（D-0361）。
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AlcoholNotice from '../../components/AlcoholNotice.astro';
-import AgeMark from '../../components/AgeMark.astro';
 import ThemeIcon from '../../components/ThemeIcon.astro';
 import { categoryName, categoryPath } from '../../data/categories';
 import { DRINK_QUESTIONS, THEME_CARDS } from '../../data/editorial';
@@ -63,15 +63,15 @@ const NUMBERS = ['一', '二', '三'];
       </div>}
     </div></section>
 
-    {entry.length > 0 && <section class="drink-start container" id="start"><h2>はじめての方は、<br />この順番で。</h2><ol>{entry.map((item, i) => <li><a href={`/posts/${item.post.data.slug}/`}><span class="drink-start__no" aria-hidden="true">{NUMBERS[i]}</span><span><span class="drink-start__title">{item.label}<AgeMark drink={drink.slug} /></span><span class="drink-start__note">{item.note}</span></span></a></li>)}</ol></section>}
+    {entry.length > 0 && <section class="drink-start container" id="start"><h2>はじめての方は、<br />この順番で。</h2><ol>{entry.map((item, i) => <li><a href={`/posts/${item.post.data.slug}/`}><span class="drink-start__no" aria-hidden="true">{NUMBERS[i]}</span><span><span class="drink-start__title">{item.label}</span><span class="drink-start__note">{item.note}</span></span></a></li>)}</ol></section>}
 
-    {themes.length > 0 && <section class="drink-themes container" id="themes"><h2>テーマから探す</h2><div class="theme-tiles">{themes.map((t) => <div class="theme-tile"><a class="theme-tile__main" href={categoryPath(t.slug)}>{t.icon ? <ThemeIcon name={t.icon} /> : t.mark && <span class="theme-tile__mark" aria-hidden="true">{t.mark}</span>}<span class="theme-tile__name">{t.name}</span><span class="theme-tile__note">{t.note} <span aria-hidden="true">→</span></span></a>{t.featured && <a class="theme-tile__pick" href={`/posts/${t.featured.data.slug}/`}><small>まず読むなら</small>{t.featured.data.title.split('｜')[0]}<AgeMark drink={drink.slug} /></a>}</div>)}</div></section>}
+    {themes.length > 0 && <section class="drink-themes container" id="themes"><h2>テーマから探す</h2><div class="theme-tiles">{themes.map((t) => <div class="theme-tile"><a class="theme-tile__main" href={categoryPath(t.slug)}>{t.icon ? <ThemeIcon name={t.icon} /> : t.mark && <span class="theme-tile__mark" aria-hidden="true">{t.mark}</span>}<span class="theme-tile__name">{t.name}</span><span class="theme-tile__note">{t.note} <span aria-hidden="true">→</span></span></a>{t.featured && <a class="theme-tile__pick" href={`/posts/${t.featured.data.slug}/`}><small>まず読むなら</small>{t.featured.data.title.split('｜')[0]}</a>}</div>)}</div></section>}
 
     {season && <section class="drink-season"><div class="drink-season__inner container"><div><h2>{season.title}</h2><p>{season.text}</p>{drink.isAlcohol && <p class="drink-season__notice">お酒は20歳になってから。贈る相手の年齢も確かめて。</p>}</div><a class="drink-season__button" href={season.href}>{season.label}</a></div></section>}
 
-    {questions.length > 0 && <section class="drink-questions container" id="popular-questions"><h2>よく検索されている疑問</h2><ul class="line-list">{questions.map((q) => <li><a href={`/posts/${q.slug}/`}><span>{q.label}<AgeMark drink={drink.slug} /></span><span aria-hidden="true">→</span></a></li>)}</ul></section>}
+    {questions.length > 0 && <section class="drink-questions container" id="popular-questions"><h2>よく検索されている疑問</h2><ul class="line-list">{questions.map((q) => <li><a href={`/posts/${q.slug}/`}><span>{q.label}</span><span aria-hidden="true">→</span></a></li>)}</ul></section>}
 
-    {recent.length > 0 && <section class="drink-articles container" id="articles"><h2>{drink.name}の{posts.length > recent.length + entry.length ? '新しい記事' : '記事'}</h2><ul class="line-list line-list--two">{recent.map((p) => <li><a href={`/posts/${p.data.slug}/`}><span>{p.data.title}<AgeMark drink={drink.slug} /></span><span class="line-list__side">{categoryName(p.data.category)}</span></a></li>)}</ul></section>}
+    {recent.length > 0 && <section class="drink-articles container" id="articles"><h2>{drink.name}の{posts.length > recent.length + entry.length ? '新しい記事' : '記事'}</h2><ul class="line-list line-list--two">{recent.map((p) => <li><a href={`/posts/${p.data.slug}/`}><span>{p.data.title}</span><span class="line-list__side">{categoryName(p.data.category)}</span></a></li>)}</ul></section>}
 
     {others.length > 0 && <section class="drink-others container" aria-label="ほかの飲みもの">{others.map((d) => <a href={drinkPath(d.slug)} style={drinkStyle(d)}><span class="drink-others__line">{otherLine(d)}{d.isAlcohol && <AlcoholNotice position="card" />}</span><span>{d.name}のページへ <span aria-hidden="true">→</span></span></a>)}</section>}
   </div>
