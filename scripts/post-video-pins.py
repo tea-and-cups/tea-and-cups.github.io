@@ -9,7 +9,8 @@ data/pin-posted.md とは別。動画の番号 N は画像ピンの連番に入�
   (1) 緊急停止スイッチ（data/ 直下の pin-auto-post-off*・画像ピンと共用）。あれば何もせず終了する。
   (2) 動画md を読む（動画ファイル・誘導先URL・ボード・ai_disclosures（任意）・カバー・タイトル・説明文・代替テキスト）。
       誘導先URLの utm_content が video<N> であること、文字数（タイトル100・説明文800・代替テキスト500・
-      URL2048）を確かめる。
+      URL2048）を確かめる。誘導先がピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が
+      false）なら止める（drinks_lib.py・D-0359。post-video-to-buffer.py もこの check_fields を通る）。
   (3) 保留・見送り（check_hold・D-0308）: 動画md に「- 保留:」の行がある、または制作側の output/videos/video-N/video-N.build.json の
       mode が test（投稿しないテスト）・dropped（見送り）なら止める。引数なしの一括でも1本ずつここで止まる。
       審査行「- 審査: 公開可 YYYY-MM-DD sha256:<64桁>」が無ければ止める（判定は pin_review.REVIEW_LINE_RE）。
@@ -76,6 +77,7 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from env_loader import require_env  # noqa: E402
+import drinks_lib  # noqa: E402
 import pin_review  # noqa: E402
 import pinterest_api  # noqa: E402
 
@@ -218,6 +220,8 @@ def check_fields(fields, pp):
     folder = os.path.basename(os.path.dirname(os.path.abspath(fields["md_path"])))
     if os.path.dirname(os.path.abspath(fields["md_path"])).startswith(VIDEOS_DIR + os.sep) and folder != slug:
         raise _Stop("動画mdのフォルダ名（%s）と誘導先URLのslug（%s）が違います" % (folder, slug))
+    if drinks_lib.blocked_slug("- 誘導先URL: " + fields["guide_url"]) or not drinks_lib.pins_allowed(slug):
+        raise _Stop("誘導先 %s は%s" % (slug, drinks_lib.NO_PIN_REASON))
     fields["slug"] = slug
     lengths = []
     for label, key, limit in LIMITS:

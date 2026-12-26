@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記事0本のカテゴリの扱いのテスト（D-0358）。
+r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記事0本のカテゴリの扱いのテスト（D-0358）と、
+ピンを出さない飲みものの記事の扱い（D-0359）のテスト。
 
 サイトを一時フォルダへ複製してビルドする。本物の記事フォルダ・dist・台帳には書き込まない。
 一時フォルダは終了時に消す（途中で落ちても消す）。
@@ -13,10 +14,14 @@ r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記�
   d. drink が未知の値               … 検査で NG
   あわせて、既存記事がすべて紅茶と扱われること・行き先の無いカテゴリへのリンクが無いこと・
   wait-for-deploy.sh --routes の確認対象（通信はダミー）を確かめる
+--no-pin            仮記事・仮のピンmdを入れた複製で、公開前の検査（公開開始前は NG・食い違いは NG・公開開始後は
+                    ピン無しで合格・紅茶はピンが無いと NG のまま）、ピン・投稿・動画の経路ごとの除外と拒否、
+                    hero だけの依頼文を確かめる（ビルドしない。送信用の値が無いため送信もできない）
 
 使い方:
   python site/scripts/test-drinks.py --compare <commit>
   python site/scripts/test-drinks.py --cases
+  python site/scripts/test-drinks.py --no-pin
 """
 
 import concurrent.futures
@@ -324,15 +329,273 @@ def run_cases(tmp):
           repr(cats(whisky_routes)))
 
 
+# --- --no-pin: ピンを出さない飲みものの記事（D-0359） -----------------------------------------
+
+DRAFT = """---
+title: %(title)s
+slug: %(slug)s
+date: 2026-01-10
+updated: 2026-01-10
+description: 検証用の仮記事です。
+tags: [検証用]
+hero: /images/koucha-kihon-no-irekata/hero.webp
+status: %(status)s
+category: %(category)s
+%(drink)s---
+
+※当サイトはアフィリエイト広告（楽天アフィリエイト）を利用しています。
+
+検証用の本文です。
+
+## 商品の例
+
+[検証用の商品（楽天市場）](https://hb.afl.rakuten.co.jp/hgc/kensho/?pc=https%%3A%%2F%%2Fitem.rakuten.co.jp%%2Fkensho%%2F1%%2F)
+
+## よくある質問
+
+**Q. グラスはどのように選べばよいですか？**
+
+A. 手に持ったときの重さと口の広さを見比べて、使う場面に合うものを選びます。使う場面を先に決めておくと比べやすくなります。
+"""
+
+PIN_MD = """# ピン%(num)d: 検証用
+
+- 審査: 公開可 2026-01-10
+- ステータス: 画像生成済み（output/Pin-images/ピン%(num)d 検証用（誘導先 検証用の記事）.png）
+- 誘導先URL: https://kohaku-jikan.com/posts/%(slug)s/?utm_source=pinterest&utm_medium=social&utm_campaign=%(slug)s&utm_content=pin%(num)d
+ボード: %(board)s
+
+## 画像指示書
+- 型: 写真ヒーロー
+- 記事連番: %(num)d
+
+## 投稿文
+タイトル: 検証用のタイトル
+説明文: 検証用の説明文です。 #検証用
+- X用説明文: 検証用の説明文です。 #検証用
+"""
+
+X_MD = """# 検証用
+
+## XS-%(num)04d
+- 予定日: 2027-02-01
+- 材料: %(slug)s ＃よくある質問「グラスはどのように選べばよいですか？」
+- 本文: グラスは、手に持ったときの重さと口の広さを見比べて選んで。
+- 審査: 公開可 2026-01-10
+"""
+
+WHISKY, TEA = "kari-whisky-fuyu", "kari-koucha-fuyu"          # 公開中（seasons・台帳に山あり）
+WHISKY_DRAFT, TEA_DRAFT = "kari-whisky-shitagaki", "kari-koucha-shitagaki"   # 下書き
+WHISKY_PIN, TEA_PIN = 9001, 9002
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def read(path):
+    with io.open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def draft(slug, category, drink, status="draft"):
+    return DRAFT % {"title": "検証用の仮記事 %s" % slug, "slug": slug, "category": category, "status": status,
+                    "drink": "drink: %s\n" % drink if drink else ""}
+
+
+def set_launched(site):
+    """段4の最後に行う変更（ウイスキーの launched を true にする）だけを入れる。"""
+    path = os.path.join(site, "src", "data", "drinks.ts")
+    before = read(path)
+    write(path, before.replace("launched: false", "launched: true"))
+    return before.count("launched: false")
+
+
+def no_pin_tree(tmp, name):
+    """--no-pin 用の複製。記事は仮記事だけにし、台帳は空にする。.env は送信できない値だけを置く。"""
+    site = tree_from_work(tmp, name)
+    root = os.path.dirname(site)
+    posts = os.path.join(site, "src", "content", "posts")
+    for path in glob.glob(os.path.join(posts, "*.md")):
+        os.remove(path)
+    for rel in ("data/pinterest-boards.md", "data/buffer-channels.tsv", "data/image-variation.tsv", "data/video-runtime.json",
+                ".claude/hooks/check-pin-board.py"):
+        target = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, *rel.split("/")), target)
+    write(os.path.join(root, ".env"), "BUFFER_API_KEY_EXPIRES_AT=2099-01-01\n")
+    write(os.path.join(root, "data", "pin-posted.md"), "# 検証用\n")
+    for folder in ("pins", "Pin-images"):
+        os.makedirs(os.path.join(root, "output", folder))
+    peak = (datetime.date.today() + datetime.timedelta(days=40)).strftime("%m-%d")
+    write(os.path.join(root, "data", "advance-pin-calendar.tsv"),
+          "slug\tpeaks\t根拠\n%s\t%s\t検証用\n%s\t%s\t検証用\n" % (WHISKY, peak, TEA, peak))
+    write(os.path.join(posts, WHISKY + ".md"), draft(WHISKY, "seasons", "whisky", "published"))
+    write(os.path.join(posts, TEA + ".md"), draft(TEA, "seasons", None, "published"))
+    for slug, category, drink in ((WHISKY_DRAFT, "whisky-types", "whisky"), (TEA_DRAFT, "tea-leaves", None),
+                                  ("kari-kuichigai", "whisky-types", None), ("kari-kuichigai-2", "tea-leaves", "whisky")):
+        write(os.path.join(root, "output", "articles", slug + ".md"), draft(slug, category, drink))
+    return site
+
+
+def ng_lines(out):
+    return "\n".join("    " + l for l in out.splitlines() if "NG" in l or "HELD" in l or "拒否" in l)[:900]
+
+
+def run_code(site, code):
+    """複製した scripts を読み込んで code を実行する（ハイフン入りのスクリプトは load() で読む）。"""
+    head = ("import importlib.util, os, sys\nS = %r\nsys.path.insert(0, S)\nsys.stdout.reconfigure(encoding='utf-8')\n"
+            "def load(name):\n"
+            "    spec = importlib.util.spec_from_file_location(name[:-3].replace('-', '_'), os.path.join(S, name))\n"
+            "    m = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(m)\n    return m\n"
+            % os.path.join(site, "scripts"))
+    proc = subprocess.run([sys.executable, "-c", head + code], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=120)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def run_publish_cases(before, after):
+    print("--- 公開前の検査 ---")
+    publish = lambda site, slug: run_script(site, "publish-article.py", slug, "--dry-run", "--today", "2027-02-01")
+    code, out = publish(before, WHISKY_DRAFT)
+    check("公開開始前: ウイスキーの記事は NG", code == 1 and "公開開始前" in out and "NG  飲みものの公開開始の確認" in out, out)
+    print(ng_lines(out))
+    for slug in ("kari-kuichigai", "kari-kuichigai-2"):
+        code, out = publish(after, slug)
+        check("食い違い（%s）は NG" % slug, code == 1 and "飲みものとカテゴリの組み合わせ: NG" in out, out)
+        print(ng_lines(out))
+    code, out = publish(after, WHISKY_DRAFT)
+    check("公開開始後: ウイスキーの記事はピン無しで合格", code == 0 and "dry-run 完了" in out, out)
+    ran = re.findall(r"^  OK  (check-\S+\.py)", out, re.M)
+    check("外れるのはピン系の3本だけ", "ピン系の3本" in out and ran == [
+        "check-advance-pin-today.py", "check-article-portability.py", "check-product-link-presence.py",
+        "check-fact-source.py", "check-fact-source.py", "check-source-fetched.py", "check-anchor-consistency.py"], repr(ran))
+    code, out = publish(after, TEA_DRAFT)
+    check("紅茶の記事はピンが無いと NG のまま", code == 1 and "NG  check-pin-image-style.py" in out, out)
+    print(ng_lines(out))
+
+
+def run_route_cases(site):
+    root = os.path.dirname(site)
+    print("--- ピンを出さない記事の除外・拒否（同じ条件の紅茶と比べる） ---")
+    code, out = run_script(site, "check-published-pins-missing.py")
+    check("check-published-pins-missing: ウイスキーは警告せず、紅茶は警告する", WHISKY not in out and TEA in out, out)
+
+    boards = re.findall(r"^\|\s*([^|]+?)\s*\|", read(os.path.join(root, "data", "pinterest-boards.md")), re.M)
+    board = next(b for b in boards if run_script(site, "check-pin-board-name.py", b)[0] == 0)
+    for slug, num, denied in ((WHISKY, WHISKY_PIN, True), (TEA, TEA_PIN, False)):
+        text = PIN_MD % {"num": num, "slug": slug, "board": board}
+        name = "2026-01-11-pin-%d-%s-01.md" % (num, slug)
+        payload = {"tool_name": "Write", "tool_input": {
+            "file_path": os.path.join(root, "output", "pins", name), "content": text.replace("- 審査: 公開可 2026-01-10\n", "")}}
+        proc = subprocess.run([sys.executable, os.path.join(root, ".claude", "hooks", "check-pin-board.py")],
+                              input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8", timeout=60)
+        check("check-pin-board.py（フック）: %s" % ("ウイスキーのピンmdは拒否" if denied else "紅茶のピンmdは通す"),
+              proc.returncode == (2 if denied else 0) and ("D-0359" in proc.stderr) == denied, proc.stderr)
+        write(os.path.join(root, "output", "pins", name), text)   # 以降は、フックを通らずに作られた場合の確認
+
+    held = "HELD_DRINK_NO_PIN: %d " % WHISKY_PIN
+    code, out = run_script(site, "post-pins-to-pinterest.py", "--dry-run")   # トークンが無いため通信の前に止まる
+    check("post-pins-to-pinterest: ウイスキーは保留、紅茶は対象", held in out and "今回の対象1件" in out, out)
+    code, out = run_script(site, "post-pins-to-buffer.py", "--dry-run")
+    check("post-pins-to-buffer: ウイスキーは保留、紅茶は対象",
+          held in out and "ピン%d: " % TEA_PIN in out and "ピン%d: " % WHISKY_PIN not in out and "（1ピン）" in out, out)
+    code, out = run_script(site, "check-pin-posting-status.py")
+    check("check-pin-posting-status: 未投稿と分けて出す",
+          "PIN_POSTING_" + held in out and "PIN_UNPOSTED: %d\n" % TEA_PIN in out, out)
+    code, out = run_script(site, "check-buffer-posting-status.py")
+    check("check-buffer-posting-status: 未投稿と分けて出す", "BUFFER_POSTING_" + held in out and "（1ピン" in out, out)
+
+    code, out = run_script(site, "check-advance-pin-today.py")
+    check("check-advance-pin-today: 候補は紅茶だけ", "ADVANCE_PIN_NEXT slug=%s" % TEA in out and WHISKY not in out, out)
+
+    code, out = run_script(site, "make-video.py", "next")
+    check("make-video next: 題材は紅茶だけ", "NEXT_SLUG: %s" % TEA in out and WHISKY not in out, out)
+    code, out = run_script(site, "make-video.py", "next", "--create", WHISKY, "--test")
+    check("make-video next --create: ウイスキーは拒否", code == 1 and "拒否" in out and "CREATED" not in out, out)
+    video = ("v = load('post-video-pins.py')\npp = load('post-pins-to-pinterest.py')\n"
+             "f = {'n': 9, 'guide_url': 'https://kohaku-jikan.com/posts/%s/?utm_campaign=%s&utm_content=video9', 'md_path': 'x/video-9.md',"
+             " 'title': 'a', 'description': 'a', 'alt': 'a', 'ai_disclosures': [], 'cover': '0'}\n"
+             "for _l, k, _m in v.LIMITS: f.setdefault(k, 'a')\n"
+             "try:\n    v.check_fields(f, pp)\n    print('PASS')\nexcept v._Stop as e:\n    print('STOP', e)\n")
+    _c, stopped = run_code(site, video % (WHISKY, WHISKY))
+    _c, passed = run_code(site, video % (TEA, TEA))
+    check("post-video-pins・post-video-to-buffer の検査: ウイスキーは止め、紅茶は通す",
+          "STOP" in stopped and "D-0359" in stopped and "D-0359" not in passed, stopped + passed)
+
+    code, out = run_script(site, "post-x-standalone.py", "--candidates", "10")
+    check("post-x-standalone --candidates: 材料は紅茶だけ",
+          TEA in out and WHISKY not in out and "ピン・SNSを出さない飲みものの記事 1" in out, out)
+    for num, slug, ng in ((1, WHISKY, True), (2, TEA, False)):
+        md = os.path.join(root, "output", "x-posts", "2027-02-01.md")
+        write(md, X_MD % {"num": num, "slug": slug})
+        for args in (["--check", md], ["--post", md, "--dry-run"]):
+            code, out = run_script(site, "post-x-standalone.py", *args)
+            check("post-x-standalone %s: %s" % (args[0], "ウイスキーは拒否" if ng else "紅茶は従来どおり"),
+                  ("D-0359" in out) == ng and (code == 1) == ng, "code=%s %s" % (code, out))
+        os.remove(md)
+
+    code, out = run_code(site, "m = load('production-run.py')\nprint(m.missing_pin_coverage(%r, [%r]))\nprint(m.missing_pin_coverage(%r, [%r]))"
+                         % (root, WHISKY, root, TEA))
+    check("production-run: ウイスキーはピン不足に数えない", out.splitlines()[:1] == ["[]"] and "ピン%d" % TEA_PIN in out, out)
+
+
+def run_hero_cases(site):
+    print("--- hero だけの依頼文 ---")
+    ledger = os.path.join(os.path.dirname(site), "data", "image-variation.tsv")
+    before = read(ledger)
+    code, out = run_script(site, "make-image-prompt.py", "--hero-only", WHISKY_DRAFT, "--hero-text", "ウイスキーの選び方",
+                           "--prompt-only", "hero")
+    words = ["琥珀色の飲みものを紹介する読みもの", "写実的な写真", "自然光", "紅茶の写真と同じ落ち着いた色調", "人物の顔", "飲んでいる場面",
+             "実在の銘柄のラベルやロゴ", "車", "子ども", "「ウイスキーの選び方」"]
+    check("ウイスキーの依頼文に指定の語がすべて入る", code == 0 and all(w in out for w in words),
+          repr([w for w in words if w not in out]) + out)
+    check("紅茶のブログの用途・茶葉の指定が入らない", "紅茶と器の暮らし" not in out and "器や茶葉" not in out, out)
+    print("\n".join("    " + l for l in out.splitlines()))
+    for args in ([WHISKY_DRAFT], ["--advance-pin", WHISKY], ["--replace-pin", WHISKY, str(WHISKY_PIN)]):
+        code, out = run_script(site, "pick-image-variation.py", *args)
+        check("pick-image-variation %s は拒否" % args[0], code == 1 and "D-0359" in out, out)
+    code, out = run_script(site, "make-image-prompt.py", "--hero-only", TEA_DRAFT, "--hero-text", "見出し")
+    check("紅茶の記事では --hero-only を使えない", code == 1 and "【" not in out, out)
+    check("構図の台帳（連番・4群）が変わらない", read(ledger) == before)
+    code, out = run_script(site, "pick-image-variation.py", TEA_DRAFT)
+    seqs = [int(x) for x in re.findall(r"^(\d+)\t", before, re.M)]
+    check("続けて作る紅茶の記事の連番は、飛ばずに次の番号になる", code == 0 and "article_seq=%d" % (max(seqs) + 1) in out, out)
+
+    folder = os.path.join(os.path.dirname(site), "many")
+    for i in range(1, 13):
+        write(os.path.join(folder, "kari-%02d.md" % i), draft("kari-%02d" % i, "whisky-types", "whisky").replace(
+            "date: 2026-01-10", "date: 2026-01-%02d" % i))
+    code, out = run_code(site, "p = load('pick-image-variation.py')\n"
+                         "key = lambda r: tuple(r[a] for a in p.AXES)\n"
+                         "rows = [key(p.hero_only_row('kari-%%02d' %% i, (%r,))) for i in range(1, 13)]\n"
+                         "tea = {key(p.pick_combinations(s)[0]) for s in range(12)}\n"
+                         "print(len(set(rows)), len(tea), len(set(rows) & tea), "
+                         "all(x != y for a, b in zip(rows, rows[1:]) for x, y in zip(a, b)))" % folder)
+    check("hero の構図: 12本続けて重ならず、紅茶の hero とも重ならず、続く記事は4軸とも違う", out.split() == ["12", "12", "0", "True"], out)
+
+
+def run_no_pin(tmp):
+    before, after = no_pin_tree(tmp, "before"), no_pin_tree(tmp, "after")
+    check("変えたのは launched の1か所だけ", set_launched(after) == 1)
+    run_publish_cases(before, after)
+    run_route_cases(after)
+    run_hero_cases(after)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
-    if not (args == ["--cases"] or (len(args) == 2 and args[0] == "--compare")):
+    if not (args in (["--cases"], ["--no-pin"]) or (len(args) == 2 and args[0] == "--compare")):
         sys.exit(__doc__)
     with tempfile.TemporaryDirectory(prefix="test-drinks-") as tmp:
         if args[0] == "--compare":
             run_compare(tmp, args[1])
+        elif args[0] == "--no-pin":
+            run_no_pin(tmp)
         else:
             run_cases(tmp)
     print("")

@@ -14,6 +14,7 @@ r"""動画を作る（本運用の入口・D-0300）。部品は site/scripts/vi
                                    1行目は「NEXT_SLUG: <slug>」。候補が無ければ「VIDEO_NO_CANDIDATES」の1行だけ（終了コードは0・何も作らない）。
                                    --date は基準日の差し替え（検証用・既定は今日）。投稿済み・制作中の slug は候補に出さない
                                    --create で output/videos/video-N/ の骨組み（script.json の雛形・prompts/・build.json の created_at）を作る。
+                                   ピンを出さない飲みものの記事（drinks.ts の pinEnabled・D-0359）は候補から除き、--create も拒否（--test でも）。
                                    投稿済み・制作中の slug は拒否（終了コード1・何も作らない）。候補の範囲外は「【注意】題材の範囲外」を出して作る。
                                    --test は投稿しないテスト（D-0308）: build.json に mode=test を書き、動画md（output/videos/<slug>/video-N.md）に
                                    保留の行（HOLD_LINE）を入れる。post-video-pins.py・post-video-to-buffer.py の check_review が、保留の行か mode=test で止める。
@@ -91,6 +92,7 @@ from pathlib import Path
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
+import drinks_lib  # noqa: E402
 
 from video import runtime  # noqa: E402
 
@@ -237,6 +239,8 @@ def pick_candidates(target, calendar, posts, excluded, adv):
         post = posts.get(slug)
         if slug in excluded or not entry["peaks"] or not post or post["category"] not in adv.TARGET_CATEGORIES:
             continue
+        if not post.get("pins", True):
+            continue  # ピンを出さない飲みものの記事（D-0359）
         peak = adv.next_peak(entry["peaks"], target)
         days = (peak - target).days
         if adv.WINDOW_MIN_DAYS <= days <= adv.WINDOW_MAX_DAYS:
@@ -316,6 +320,9 @@ def cmd_next(args):
     else:
         if not (POSTS / f"{args.create}.md").exists():
             print(f"記事が無い: site/src/content/posts/{args.create}.md")
+            return 1
+        if not drinks_lib.pins_allowed(args.create):
+            print(f"拒否: {args.create} は{drinks_lib.NO_PIN_REASON}")
             return 1
         test = bool(getattr(args, "test", False))
         refused, msg = create_verdict(args.create, set(posted.values()), wip_slugs, {c["slug"] for c in cands}, test)

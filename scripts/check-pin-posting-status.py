@@ -34,6 +34,8 @@ Pin番号のみであるため、本スクリプトは番号の差分のみで�
     PIN_UNPOSTED に含めず、"PIN_POSTING_HELD_UNREVIEWED: " に続けて番号を列挙し、
     続けて次に何をするかの1行と該当ファイル名を出す。審査済みの未投稿も混ざる場合は
     PIN_UNPOSTED の後に併記する。
+  - 未投稿のうち、誘導先がピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が
+    false）のピンは、"PIN_POSTING_HELD_DRINK_NO_PIN: " に続けて番号とファイル名を出す（D-0359）。
   - 台帳にあるが作成済み一覧に存在しない番号があれば【警告】として列挙する。
 
 終了コード: 異常終了（台帳ファイル不在等）のみ非ゼロ。それ以外は常に0。
@@ -170,8 +172,12 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
+    import drinks_lib
     import pin_review
 
+    no_pin = [n for n in unposted
+              if drinks_lib.blocked_file(os.path.join(PINS_DIR, nums_map[n][0]))]
+    unposted = [n for n in unposted if n not in no_pin]
     held_all = pin_review.held_unreviewed(nums_map, PINS_DIR)
     held = [n for n in unposted if n in held_all]
     unposted = [n for n in unposted if n not in held_all]
@@ -179,7 +185,7 @@ def main():
     for w in warnings:
         print(w)
 
-    if not unposted and not held and not warnings:
+    if not unposted and not held and not no_pin and not warnings:
         print("PIN_POSTING_OK （作成済み%d件・すべて投稿済み）" % len(created))
         sys.exit(0)
 
@@ -188,8 +194,15 @@ def main():
         for n in unposted:
             for fname in nums_map[n]:
                 print("  pin-%d: %s" % (n, fname))
-    elif not held:
+    elif not held and not no_pin:
         print("PIN_POSTING_OK （作成済み%d件・すべて投稿済み）" % len(created))
+
+    if no_pin:
+        print(drinks_lib.held_line("PIN_POSTING_" + drinks_lib.HELD_PREFIX, no_pin))
+        print(drinks_lib.HELD_NEXT_ACTION)
+        for n in no_pin:
+            for fname in nums_map[n]:
+                print("  pin-%d: %s" % (n, fname))
 
     if held:
         print(pin_review.held_line("PIN_POSTING_HELD_UNREVIEWED", held))

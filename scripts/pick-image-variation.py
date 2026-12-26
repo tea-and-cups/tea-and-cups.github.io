@@ -101,11 +101,19 @@ Pin画像（pin1〜3）については「型」の候補リスト提示も担う
       括弧なしのステータス行）を output/pins/ に書く。採番は --advance-pin と同じ advance_pin_plan。
       「- 差し替え元ピン: <同じ旧番号>」行のmdが既にあれば、それを作成中の1枚として再利用し、
       書き直さない。--dry-run は書かずに内容だけを表示する。台帳は書き換えない。
+
+ピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false・D-0359）:
+  <slug>・--advance-pin・--replace-pin は、台帳にもピンmdにも書かずに終了コード1で止まる（連番と4群を進めない）。
+  hero の構図は hero_only_row() が台帳を使わずに決める。依頼文は make-image-prompt.py --hero-only <slug> で作る。
+  判定は記事の drink を読むため、下書き（output/articles/<slug>.md）を先に作っておく。
 """
 
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import drinks_lib  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LEDGER_PATH = os.path.join(ROOT, "data", "image-variation.tsv")
@@ -440,6 +448,40 @@ def pick_combinations(article_seq):
     return combos
 
 
+# --- ピンを出さない飲みものの記事（D-0359） --------------------------------------
+
+
+def refuse_no_pin(slug):
+    """ピンを出さない飲みものの記事なら、何も書かずに終了コード1で止める。"""
+    if not drinks_lib.pins_allowed(slug):
+        sys.exit(f"{slug} は{drinks_lib.NO_PIN_REASON}。台帳・ピンmdには何も書いていません。\n"
+                 f'hero の依頼文は python site/scripts/make-image-prompt.py --hero-only {slug} --hero-text "見出し文言" で作る')
+
+
+def hero_only_row(slug, dirs=None):
+    """ピンを出さない飲みものの記事の hero の構図4軸を、台帳を読み書きせずに決める。
+
+    ピンを出さない記事（下書きと公開中）を日付・slug の順に並べたときの位置を開始位置にする。
+    続く記事どうしは4軸とも値がずれる。背景小物は2つずらす。4枚セットの hero はアングルと背景小物の
+    添字が常に同じため、この hero と4軸の組み合わせが重なることは無い。乱数は使わない。
+    """
+    dates = {}
+    for directory in dirs or (drinks_lib.POSTS_DIR, drinks_lib.DRAFTS_DIR):
+        if not os.path.isdir(directory):
+            continue
+        for name in os.listdir(directory):
+            if not name.endswith(".md"):
+                continue
+            front = drinks_lib.read_front(os.path.join(directory, name)) or {}
+            if not drinks_lib.front_pins_allowed(front):
+                dates.setdefault(name[:-3], front.get("date", ""))
+    position = sorted((d, s) for s, d in dates.items()).index((dates[slug], slug))
+    row = {axis: values[position % len(values)] for axis, values in AXES.items()}
+    backgrounds = AXES["background"]
+    row["background"] = backgrounds[(position + 2) % len(backgrounds)]
+    return row
+
+
 # --- 先行ピン1枚用のモード（D-0256・D-0275） --------------------------------------
 # 先行ピンは既存記事へ足す4枚目以降のピンで、1日1枚だけ作る。4枚セット用の台帳
 # （data/image-variation.tsv・直近8記事）には書かない。古い記事の行は台帳に残っておらず、
@@ -623,6 +665,7 @@ def cmd_advance_pin(argv):
     if len(argv) != 1 or argv[0].startswith("-"):
         sys.exit("usage: pick-image-variation.py --advance-pin <slug>")
     slug = argv[0]
+    refuse_no_pin(slug)
     plan = advance_pin_plan(slug)
     if not plan["existing_pins"]:
         sys.exit(f"output/pins/ に {slug} へ誘導する既存のピンがありません（先行ピンは既存記事へ足すピンです。slugを確認する）")
@@ -691,6 +734,7 @@ def cmd_replace_pin(argv):
     if len(args) != 2 or args[0].startswith("-") or not args[1].isdigit():
         sys.exit("usage: pick-image-variation.py --replace-pin <slug> <旧ピン番号> [--dry-run]")
     slug, old_num = args[0], int(args[1])
+    refuse_no_pin(slug)
     entries = read_pin_entries()
     old = [e for e in entries if e["num"] == old_num]
     if not old:
@@ -821,6 +865,7 @@ def main():
             '       pick-image-variation.py --set-style <slug> "pin1=<型名>" "pin2=<型名>" "pin3=<型名>"'
         )
     slug = sys.argv[1]
+    refuse_no_pin(slug)
 
     rows = read_ledger()
 

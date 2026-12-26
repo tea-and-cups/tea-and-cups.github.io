@@ -27,6 +27,8 @@ r"""X の「記事なし投稿」（記事リンクもピン画像も付けな�
       含む節の判定単位（check-fact-source.py の build_units）。check-fact-source.py の A〜G・体験表現
       （RE_EXPERIENCE）・型Y（型1〜13・型8を除く）・価格（円）に当たる単位、商品リンク・表の単位は除く。
       予定日が直近8週以内の件で材料に使った slug は除き、カテゴリが偏らないように順に並べる。
+      ピン・SNSを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false・D-0359）も除く。
+      「- 材料:」にその記事の slug がある件は、--check・--post・--post-upcoming のどれでもNG。
   python site/scripts/post-x-standalone.py --check <md>
       各件を検査する（下記）。審査行が無い件は【警告】（--post では送らない）。NG があれば終了コード1。
   python site/scripts/post-x-standalone.py --post <md> [--dry-run]
@@ -82,6 +84,7 @@ LEDGER = os.path.join(ROOT, "data", "x-standalone-posted.tsv")
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+import drinks_lib  # noqa: E402
 import pin_review  # noqa: E402  （審査行の書式の正本。.envもAPIも触らない）
 
 LEDGER_COLUMNS = ("ID", "予定日時", "dueAt", "postId", "本文ファイル", "状態", "記録日")
@@ -105,6 +108,7 @@ HEALTH_WORDS = (
 
 ID_RE = re.compile(r"^XS-(\d{4})$")
 ITEM_HEAD_RE = re.compile(r"^##\s+(XS-\d{4})\s*$")
+MATERIAL_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 FIELD_RE = re.compile(r"^-\s*(予定日|材料|本文|審査):\s*(.*)$")
 FILE_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 URL_RE = re.compile(r"https?://|www\.|[A-Za-z0-9-]+\.(?:com|jp|net|org|io|co|me|ly|to)\b", re.I)
@@ -215,10 +219,16 @@ def advice_problems(text, material, posts_dir=None):
     return problems
 
 
+def article_dirs(posts_dir=None):
+    """飲みものを見る記事のフォルダ（公開中と下書き・D-0359）。"""
+    return (posts_dir or POSTS_DIR, drinks_lib.DRAFTS_DIR)
+
+
 def text_problems(text, material=None, posts_dir=None):
     """投稿本文1件の問題点のリスト（空なら OK）。
 
-    material（「- 材料:」の値）を渡したときだけ、助言の出典チェック（advice_problems・S-0037 候補C）も行う。
+    material（「- 材料:」の値）を渡したときだけ、助言の出典チェック（advice_problems・S-0037 候補C）と、
+    材料の記事がピン・SNSを出さない飲みものかの確認（D-0359）も行う。
     """
     fs = fact()
     xl = xlen()
@@ -252,6 +262,9 @@ def text_problems(text, material=None, posts_dir=None):
         problems.append("%s。%s" % (fs.chemical_caution_message(chemicals), fs.CHEM_FIX_HINT))
     if material is not None:
         problems.extend(advice_problems(text, material, posts_dir))
+        for slug in sorted(set(MATERIAL_SLUG_RE.findall(material))):
+            if not drinks_lib.pins_allowed(slug, article_dirs(posts_dir)):
+                problems.append("材料の %s は%s" % (slug, drinks_lib.NO_PIN_REASON))
     return problems
 
 
@@ -781,8 +794,11 @@ def collect_candidates(today, posts_dir=None, directory=None):
     used = recent_material_slugs(today, directory)
     kept, excluded = [], {}
     for path in sorted(glob.glob(os.path.join(posts_dir or POSTS_DIR, "*.md"))):
+        pins = drinks_lib.pins_allowed(os.path.splitext(os.path.basename(path))[0], article_dirs(posts_dir))
         for unit in article_units(path):
-            if unit["slug"] in used:
+            if not pins:
+                reason = "ピン・SNSを出さない飲みものの記事"
+            elif unit["slug"] in used:
                 reason = "直近8週に材料に使った slug"
             else:
                 reason = unit_exclusion(unit)

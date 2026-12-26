@@ -20,6 +20,8 @@ post-pins-to-buffer.py からimportして再利用する（同じ判定を二重
     pin_review.py）は BUFFER_UNPOSTED に含めず、"BUFFER_POSTING_HELD_UNREVIEWED: " に
     続けて番号を列挙し、続けて次に何をするかの1行と該当ピンを出して終了コード1。
     審査済みの未投稿も混ざる場合は BUFFER_UNPOSTED の後に併記する。
+  - 誘導先がピンを出さない飲みものの記事のピン（post-pins-to-buffer.py の split_no_pin()）は、
+    "BUFFER_POSTING_HELD_DRINK_NO_PIN: " に続けて番号と該当ピンを出して終了コード1（D-0359）。
 
 使い方:
   python site/scripts/check-buffer-posting-status.py
@@ -57,10 +59,11 @@ def main():
     created_map = check_mod.extract_created_pins()
     posted_pairs = ppb.load_posted_pairs()
     all_targets, _excluded = ppb.derive_targets(created_map, posted_pairs)
-    targets, held = ppb.split_unreviewed(all_targets)
+    kept, no_pin = ppb.split_no_pin(all_targets)
+    targets, held = ppb.split_unreviewed(kept)
     held_targets = [t for t in all_targets if t[0] in held]
 
-    if not targets and not held:
+    if not targets and not held and not no_pin:
         print("BUFFER_POSTING_OK")
         return 0
 
@@ -70,6 +73,12 @@ def main():
               % (unit_count, len(targets), ppb.BUFFER_START_PIN))
         for pin_num, file_name, services in targets:
             print("  ピン%d: %s — %s" % (pin_num, ", ".join(services), file_name))
+    if no_pin:
+        print(ppb.drinks_lib.held_line("BUFFER_POSTING_" + ppb.drinks_lib.HELD_PREFIX, no_pin))
+        print(ppb.drinks_lib.HELD_NEXT_ACTION)
+        for pin_num, file_name, services in all_targets:
+            if pin_num in no_pin:
+                print("  ピン%d: %s — %s" % (pin_num, ", ".join(services), file_name))
     if held:
         print(ppb.pin_review.held_line("BUFFER_POSTING_HELD_UNREVIEWED", held))
         print(ppb.pin_review.HELD_NEXT_ACTION % "post-pins-to-buffer.py")

@@ -5,7 +5,9 @@
 チェック項目:
   1. frontmatterのキーが必須9項目と一致しているか（欠落・余分キーの両方を検出）。任意の drink だけは
      あってもよく、値は site/src/data/drinks.ts の DRINK_SLUGS にあるものに限る（D-0358）
-  2. categoryが site/src/data/categories.ts の CATEGORY_SLUGS（許可値）のいずれかに収まっているか
+  2. categoryが site/src/data/categories.ts の CATEGORY_SLUGS（許可値）のいずれかに収まっているか。
+     飲みもの（drink。無記入は紅茶）とカテゴリの組み合わせが、ビルドの判定（drinks.ts の
+     drinkCategoryError）と同じ基準で正しいか（D-0359）
   3. 本文（frontmatter除く）が純Markdownのみか（生HTMLタグの疑いを検出。コードブロック内は除外）
   4. 商品リンク（hb.afl.rakuten.co.jp・af.moshimo.com）がMarkdownリンク構文 [text](url) で直書きされているか
   5. hero画像の実ファイルが site/public/ 配下に実在するか（2026-08-15・D-0126。frontmatterに
@@ -22,6 +24,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import drinks_lib  # noqa: E402
+
 REQUIRED_KEYS = [
     "title",
     "slug",
@@ -37,7 +42,6 @@ OPTIONAL_KEYS = ["drink"]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATEGORIES_TS = os.path.join(ROOT, "site", "src", "data", "categories.ts")
-DRINKS_TS = os.path.join(ROOT, "site", "src", "data", "drinks.ts")
 
 
 def resolve_path(slug):
@@ -95,7 +99,7 @@ def check_frontmatter_keys(keys, values):
     extra = [k for k in keys if k not in REQUIRED_KEYS + OPTIONAL_KEYS]
     detail = []
     if "drink" in keys:
-        allowed = load_slugs(DRINKS_TS, "DRINK_SLUGS")
+        allowed = list(drinks_lib.load_drinks()["drinks"])
         if values["drink"] not in allowed:
             detail.append(f"drink='{values['drink']}' は許可値（{', '.join(allowed)}）に含まれません")
     ok = not missing and not extra and not detail
@@ -113,6 +117,14 @@ def check_category(values, allowed_slugs):
     if category in allowed_slugs:
         return True, ""
     return False, f"category='{category}' は許可値（{', '.join(allowed_slugs)}）に含まれません"
+
+
+def check_drink_category(values, allowed_slugs):
+    drink = drinks_lib.drink_slug(values)
+    if drink not in drinks_lib.load_drinks()["drinks"] or values.get("category", "") not in allowed_slugs:
+        return True, ""  # 値そのものの誤りは、上の2項目がNGにする
+    error = drinks_lib.category_error(drink, values["category"])
+    return error is None, error or ""
 
 
 def check_html_free(body):
@@ -157,7 +169,7 @@ def check_hero_exists(values):
 
 
 def check_article(path, allowed_slugs):
-    """1記事分の4項目チェックを実行し、[(項目名, ok, detail), ...] を返す。
+    """1記事分のチェックを実行し、[(項目名, ok, detail), ...] を返す。
 
     check-all-articles-portability.py から共通利用するために、
     main() の判定ロジック本体をここへ切り出したもの（判定ロジックの二重管理を避けるため）。
@@ -172,6 +184,7 @@ def check_article(path, allowed_slugs):
     results = []
     results.append(("frontmatter必須9項目", *check_frontmatter_keys(keys, values)))
     results.append(("category(許可値)", *check_category(values, allowed_slugs)))
+    results.append(("飲みものとカテゴリの組み合わせ", *check_drink_category(values, allowed_slugs)))
     results.append(("本文の純Markdown性", *check_html_free(body)))
     results.append(("商品リンクのURL直書き", *check_affiliate_links_plain(body)))
     results.append(("hero画像の実在", *check_hero_exists(values)))

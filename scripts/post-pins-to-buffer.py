@@ -26,6 +26,8 @@ r"""未投稿ピンをBuffer経由でX・Instagram・Threadsへ送る本体ス�
       「- 審査: 公開可 YYYY-MM-DD」行が無いもの）は対象から外し、
       「HELD_UNREVIEWED: 番号一覧」を1行出す。外したピンの画像は (7) の変換・
       commit・push に含めない。保留は失敗ではないため終了コードは変えない。
+      その前に、誘導先がピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false）の
+      ピンを同じように外し、「HELD_DRINK_NO_PIN: 番号一覧」を1行出す（split_no_pin・D-0359）。
   (4) 上限判定。「当日すでに投稿した件数 ＋ 今回の対象件数」が
       DAILY_LIMIT（30件＝10ピン×3チャンネル）を超えるなら、1件も投稿せず
       件数だけ報告して終了する。当日の件数には動画の送信（data/video-buffer-posted.tsv）も
@@ -159,6 +161,7 @@ KILL_SWITCH_PREFIX = "buffer-auto-post-off"
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+import drinks_lib  # noqa: E402  （.envもAPIも触らない）
 import pin_review  # noqa: E402  （.envもAPIも触らない）
 
 # 1日の上限（10ピン × 3チャンネル）。引数では変えない。
@@ -508,6 +511,15 @@ def derive_targets(created_map, posted_pairs, only=None):
             continue
         targets.append((pin_num, created_map[pin_num][0], pending))
     return targets, excluded
+
+
+def split_no_pin(targets):
+    """derive_targets() の一覧から、誘導先がピンを出さない飲みものの記事のピンを外す（D-0359）。
+
+    戻り値: (残す一覧, 外したピン番号の昇順リスト)
+    """
+    held = [n for n, file_name, _ in targets if drinks_lib.blocked_file(os.path.join(PINS_DIR, file_name))]
+    return [t for t in targets if t[0] not in held], held
 
 
 def split_unreviewed(targets):
@@ -1235,9 +1247,12 @@ def main(argv):
     created_map = check_mod.extract_created_pins()
     posted_pairs = load_posted_pairs()
     targets, excluded = derive_targets(created_map, posted_pairs, only=opts["only"])
+    targets, no_pin = split_no_pin(targets)
     targets, held = split_unreviewed(targets)
 
     out("=== 対象の導出（output/pins のピン番号 × 3サービス − 台帳） ===")
+    if no_pin:
+        out(drinks_lib.held_line(drinks_lib.HELD_PREFIX, no_pin))
     if held:
         out(pin_review.held_line("HELD_UNREVIEWED", held))
     out("  作成済みピン: %d件 / 台帳の投稿済み: %d組" % (len(created_map), len(posted_pairs)))

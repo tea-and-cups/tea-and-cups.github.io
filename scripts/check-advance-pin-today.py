@@ -27,7 +27,8 @@ r"""先行ピン（既存の seasons・gift 記事へ足す季節のピン・1�
 候補:
   台帳に山があり、公開中で category が seasons か gift、公開日が対象日より前の記事のうち、
   対象日から次の山（今年の山が過ぎていれば翌年）までの日数が WINDOW_MIN_DAYS〜WINDOW_MAX_DAYS の
-  もの。対象日の前 COOLDOWN_DAYS 日以内に先行ピンを作った記事は除く。
+  もの。対象日の前 COOLDOWN_DAYS 日以内に先行ピンを作った記事と、ピンを出さない飲みものの記事
+  （site/src/data/drinks.ts の pinEnabled が false。判定は drinks_lib.py・D-0359）は除く。
   並び順は、山が近い順 → 先行ピンが少ない順 → slug の昇順。
 
 あわせて、公開中の seasons・gift の記事で台帳に行が無いものがあれば
@@ -61,6 +62,9 @@ import re
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import drinks_lib  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 CALENDAR_PATH = os.path.join(ROOT, "data", "advance-pin-calendar.tsv")
 PINS_DIR = os.path.join(ROOT, "output", "pins")
@@ -89,7 +93,7 @@ PEAK_RE = re.compile(r"^(\d{2})-(\d{2})$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PIN_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-pin-(\d+)-(.+)-(\d{2})\.md$")
 UTM_PIN_RE = re.compile(r"utm_content=pin(\d+)\b")
-FRONTMATTER_KEY_RE = re.compile(r"^(category|date|status):\s*(\S+)\s*$")
+FRONTMATTER_KEY_RE = re.compile(r"^(category|date|status|drink):\s*(\S+)\s*$")
 FRONTMATTER_HEAD_LINES = 30
 PEAK_FALLBACK_YEAR = 2000  # 月日の妥当性を見るためのうるう年
 
@@ -198,7 +202,7 @@ def load_calendar(path=None):
 
 
 def read_frontmatter_head(path):
-    """記事の先頭から category・date・status を読む（本文は読まない）。読めなければ空の辞書。"""
+    """記事の先頭から category・date・status・drink を読む（本文は読まない）。読めなければ空の辞書。"""
     result = {}
     try:
         with open(path, encoding="utf-8") as f:
@@ -214,7 +218,7 @@ def read_frontmatter_head(path):
 
 
 def published_posts():
-    """公開中の記事を {slug: {"category": ..., "date": ...}} で返す。"""
+    """公開中の記事を {slug: {"category": ..., "date": ..., "pins": ピンを出してよいか}} で返す。"""
     posts = {}
     if not os.path.isdir(POSTS_DIR):
         return posts
@@ -224,7 +228,8 @@ def published_posts():
         head = read_frontmatter_head(os.path.join(POSTS_DIR, name))
         if head.get("status", "published") != "published":
             continue
-        posts[name[:-3]] = {"category": head.get("category"), "date": head.get("date")}
+        posts[name[:-3]] = {"category": head.get("category"), "date": head.get("date"),
+                            "pins": drinks_lib.front_pins_allowed(head)}
     return posts
 
 
@@ -286,6 +291,8 @@ def find_candidates(target, calendar, posts, pins):
             continue
         if not post["date"] or post["date"] >= target_text:
             continue  # 対象日に公開した記事・まだ公開していない記事は「既存記事」ではない
+        if not post.get("pins", True):
+            continue  # ピンを出さない飲みものの記事（D-0359）
         peak = next_peak(entry["peaks"], target)
         days = (peak - target).days
         item = {"slug": slug, "peak": peak, "days": days, "count": counts.get(slug, 0)}
@@ -360,6 +367,8 @@ def verify_pin(pin, posts, out, advice_check=True):
     post = posts.get(pin["slug"])
     if not post:
         message = "誘導先（%s）が公開中の記事ではありません" % pin["slug"]
+    elif not post.get("pins", True):
+        message = "誘導先（%s）は%s" % (pin["slug"], drinks_lib.NO_PIN_REASON)
     elif post["category"] not in TARGET_CATEGORIES:
         message = "誘導先の category が %s です（先行ピンの対象は %s）" % (
             post["category"], "・".join(TARGET_CATEGORIES))

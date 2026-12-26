@@ -117,11 +117,19 @@ hero画像に焼き込む見出し文言の必須指定（D-0173）:
   （台帳の背景小物の値は使わず、色の行は背景を除く指定にする）。hero は対象外。切り替え・開始ピンは
   COOL_BACKGROUND_EXPERIMENT_AUTO・COOL_BACKGROUND_EXPERIMENT_FROM_PIN（False で従来に戻る）。
 
+heroだけのモード（--hero-only・D-0359）:
+  ピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false）の hero の依頼文だけを作る。
+  ピンの型と文言は求めない。構図は piv.hero_only_row() が決め、台帳（連番・4群）は読み書きしない。
+  用途・題材・写実・描かないものの文は、飲みもの別に HERO_DRINK_WORDING で持つ（無い飲みものはエラー）。
+  題材は --subject で記事に合わせて変えられる。紅茶の記事では使えない（4枚モードを使う）。
+
 使い方:
   python site/scripts/make-image-prompt.py <slug> --hero-text "見出し文言"
     --pin1-text "文言A｜文言B" --pin2-text "文言C" --pin3-text "文言D｜文言E｜文言F"
   python site/scripts/make-image-prompt.py --advance-pin <slug> --style "<型名>"
     --pin-text "文言A｜文言B" [--prompt-only pin]
+  python site/scripts/make-image-prompt.py --hero-only <slug> --hero-text "見出し文言"
+    [--subject "写すもの"] [--prompt-only hero]
 """
 
 import importlib.util
@@ -131,6 +139,8 @@ import re
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import drinks_lib  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "pick_image_variation", os.path.join(SCRIPT_DIR, "pick-image-variation.py")
@@ -262,6 +272,24 @@ REALISM_COMPOSITION_RULE = (
     "自然光で、器や茶葉の実際の質感と、手前にピントが合い背景が自然にぼける被写界深度を表現する。"
 )
 REALISM_EXCLUDE_RULE = "CGのような光沢、イラスト調、過度に整った左右対称は避ける。"
+
+# 飲みもの別の hero の文（D-0359）。キーは site/src/data/drinks.ts の slug。紅茶の文は上の定数が正本で、ここには置かない。
+HERO_DRINK_WORDING = {
+    "whisky": {
+        "purpose": "琥珀色の飲みものを紹介する読みものの、記事の見出しに使う横長画像を一枚作る。",
+        "subject": "氷の入ったロックグラスに注いだウイスキー",
+        "composition": [
+            "写実的な写真にする。自然光で、グラスや氷、飲みものの実際の質感と、"
+            "手前にピントが合い背景が自然にぼける被写界深度を表現する。",
+            "紅茶の写真と同じ落ち着いた色調にする（合わせるのは色調だけで、紅茶や茶器は写さない）。",
+        ],
+        "exclude": [
+            "人物の顔、飲んでいる場面、車、子どもは写さない。",
+            "実在の銘柄のラベルやロゴは写さない。瓶を写すときは、ラベルの無い無地の瓶にする。",
+        ],
+        "background": {"布ナプキン＋陶器小物": "食器用のふきん＋ガラスの小物"},
+    },
+}
 
 # heroは後工程の hero-to-webp.py が 1400x735 へ中央クロップするため上下が削られる。
 # 端に寄った見出し文言は切れて作り直しになる（D-0148）。
@@ -737,6 +765,23 @@ def display_style(style):
     return STYLE_DISPLAY_NAME.get(style, style)
 
 
+def build_drink_hero_prompt(row, texts, wording, subject=None):
+    """ピンを出さない飲みものの記事の hero の依頼文（D-0359）。節構成と、比率・文字・右下を空ける指定は
+    build_hero_prompt と同じにし、飲みもの別の文だけを wording（HERO_DRINK_WORDING の値）から取る。"""
+    row = dict(row, background=wording["background"].get(row["background"], row["background"]))
+    return "\n".join([
+        section(SEC_RATIO, [hero_ratio_head()]),
+        section(SEC_PURPOSE, [wording["purpose"]]),
+        section(SEC_COMPOSITION, [
+            "主題は、%s。" % (subject or wording["subject"]),
+            axis_summary(row) + "の構図で、物撮りまたは情景写真として仕上げる。",
+        ] + wording["composition"]),
+        hero_text_section(row["text_position"], texts),
+        section(SEC_EXCLUDE, HERO_EXCLUDE_RULES + wording["exclude"] + [REALISM_EXCLUDE_RULE]),
+        section(SEC_FINISH, BRAND_FINISH_RULES + [hero_ratio_tail()]),
+    ])
+
+
 def build_hero_prompt(row, texts):
     """hero用の依頼文を6節構成で組み立てる（D-0172・heroに【誘導の帯】は無い）。"""
     return "\n".join([
@@ -915,13 +960,20 @@ ADVANCE_USAGE = (
 )
 
 
-def _pop_option(argv, opt):
+# --- heroだけのモード（ピンを出さない飲みものの記事・D-0359） ---
+HERO_ONLY_OPT = "--hero-only"
+HERO_SUBJECT_OPT = "--subject"
+HERO_ONLY_USAGE = 'usage: make-image-prompt.py %s <slug> %s "見出し文言" [%s "写すもの"] [%s hero]' % (
+    HERO_ONLY_OPT, HERO_TEXT_OPT, HERO_SUBJECT_OPT, PROMPT_ONLY_OPT)
+
+
+def _pop_option(argv, opt, usage=ADVANCE_USAGE):
     """argv から「opt 値」を取り除き、値を返す。opt が無ければ None。値が無ければ exit 1。"""
     if opt not in argv:
         return None
     i = argv.index(opt)
     if i + 1 >= len(argv):
-        sys.stderr.write("%s の値が指定されていません。\n%s\n" % (opt, ADVANCE_USAGE))
+        sys.stderr.write("%s の値が指定されていません。\n%s\n" % (opt, usage))
         sys.exit(1)
     value = argv[i + 1]
     del argv[i:i + 2]
@@ -982,6 +1034,43 @@ def advance_main(argv):
     print_js_section([(ADVANCE_SLOT, body)])
 
 
+def hero_only_main(argv):
+    """--hero-only <slug> --hero-text "…" [--subject "…"] [--prompt-only hero]（台帳は読み書きしない）"""
+    slug = _pop_option(argv, HERO_ONLY_OPT, HERO_ONLY_USAGE)
+    raw_text = _pop_option(argv, HERO_TEXT_OPT, HERO_ONLY_USAGE)
+    subject = _pop_option(argv, HERO_SUBJECT_OPT, HERO_ONLY_USAGE)
+    prompt_only = _pop_option(argv, PROMPT_ONLY_OPT, HERO_ONLY_USAGE)
+    if argv or not slug or slug.startswith("-") or prompt_only not in (None, "hero"):
+        sys.stderr.write(HERO_ONLY_USAGE + "\n")
+        sys.exit(1)
+    fronts = [drinks_lib.read_front(os.path.join(d, slug + ".md"))
+              for d in (drinks_lib.DRAFTS_DIR, drinks_lib.POSTS_DIR)]
+    front = next((f for f in fronts if f is not None), None)
+    if front is None:
+        sys.stderr.write("記事がありません: %s（飲みものを drink から決めるため、下書きを先に作る）\n" % slug)
+        sys.exit(1)
+    if drinks_lib.pins_allowed(slug):
+        sys.stderr.write("%s はピンを出す飲みものの記事です。%s は使えません（4枚モードで hero とピンの依頼文を作る）。\n"
+                         % (slug, HERO_ONLY_OPT))
+        sys.exit(1)
+    drink = drinks_lib.drink_slug(front)
+    if drink not in HERO_DRINK_WORDING:
+        sys.stderr.write("飲みもの %s の hero の文が HERO_DRINK_WORDING にありません（記事の drink の書き忘れも確かめる）。\n" % drink)
+        sys.exit(1)
+    for opt, raw in ((HERO_TEXT_OPT, raw_text), (HERO_SUBJECT_OPT, subject)):
+        if raw is not None:
+            reject_newline_text(opt, raw)
+    texts = parse_hero_texts(raw_text)
+    body = build_drink_hero_prompt(piv.hero_only_row(slug), texts, HERO_DRINK_WORDING[drink], subject)
+    if prompt_only is not None:
+        print(body)
+        return
+    print("--- hero ---")
+    print(body)
+    print()
+    print_js_section([("hero", body)])
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -993,6 +1082,10 @@ def main():
 
     if ADVANCE_PIN_OPT in argv:
         advance_main(argv)
+        return
+
+    if HERO_ONLY_OPT in argv:
+        hero_only_main(argv)
         return
 
     prompt_only = None

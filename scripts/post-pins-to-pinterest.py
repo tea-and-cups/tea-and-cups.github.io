@@ -13,6 +13,8 @@ r"""未投稿ピンをPinterestへ実投稿する本体スクリプト（D-0120�
       「- 審査: 公開可 YYYY-MM-DD」行が無いもの）は投稿対象から外し、
       「HELD_UNREVIEWED: 番号一覧」を1行出す。保留は失敗ではないため終了コードは
       変えない。未審査の差し替えピンは投稿されないので、旧ピンも削除されない。
+      その前に、誘導先がピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false）の
+      ピンを外し、「HELD_DRINK_NO_PIN: 番号一覧」を1行出す（判定は drinks_lib.py・D-0359）。
   (2) 当日すでに投稿した件数＋今回の投稿対象が50件を超える場合、1件も投稿せず件数のみ報告して
       終了する（オーナー承認済みの自主規制値）。当日の件数は動画ピン（data/video-posted.md）も含める
       （count_today_posted・D-0302。post-video-pins.py も同じ関数・同じ上限で判定する）。
@@ -113,6 +115,7 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from env_loader import require_env  # noqa: E402
+import drinks_lib  # noqa: E402
 import pin_review  # noqa: E402
 import pinterest_api  # noqa: E402
 
@@ -945,6 +948,12 @@ def main():
     status_mod = _load_check_pin_posting_status()
     unposted = derive_unposted(status_mod)
 
+    # --- (1-2) ピンを出さない飲みものの記事のピンは投稿しない（drinks_lib.py・D-0359） ---
+    no_pin = [n for n, f in unposted if drinks_lib.blocked_file(os.path.join(PINS_DIR, f))]
+    if no_pin:
+        print(drinks_lib.held_line(drinks_lib.HELD_PREFIX, no_pin))
+        unposted = [(n, f) for n, f in unposted if n not in no_pin]
+
     # --- (1-2) 未審査のピンは投稿しない（pin_review.py）。保留は失敗ではないため終了コードは変えない ---
     held = [n for n, f in unposted if not pin_review.is_reviewed_file(n, os.path.join(PINS_DIR, f))]
     if held:
@@ -952,7 +961,8 @@ def main():
         unposted = [(n, f) for n, f in unposted if n not in held]
 
     if not unposted:
-        print("未投稿ピンはありません" + ("（未審査で保留したピンを除く）" if held else ""))
+        print("未投稿ピンはありません" + ("（未審査で保留したピンを除く）" if held else "")
+              + ("（ピンを出さない飲みものの記事のピンを除く）" if no_pin else ""))
         sys.exit(0)
 
     # --- (2) 50件超の自主規制（T3・D-0123: 当日の累計で判定する） ---

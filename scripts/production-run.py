@@ -786,8 +786,22 @@ def pins_for_slug(root, slug):
     return found
 
 
+def article_pins_allowed(root, slug):
+    """ピンを出す飲みものの記事か。設定を読めないときは True（従来どおり不足を列挙する）。"""
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import drinks_lib
+    try:
+        return drinks_lib.pins_allowed(slug, (os.path.join(root, "output", "articles"),
+                                              os.path.join(root, "site", "src", "content", "posts")))
+    except drinks_lib.DrinksError:
+        return True
+
+
 def missing_pin_coverage(root, slugs):
-    """new記事のslugについて、Pin台帳・Buffer台帳が揃っていない箇所を列挙する。"""
+    """new記事のslugについて、Pin台帳・Buffer台帳が揃っていない箇所を列挙する。
+    ピンを出さない飲みものの記事（drinks_lib.py・D-0359）はピンが無いのが正しいため見ない。"""
     problems = []
     if not slugs:
         return problems
@@ -800,6 +814,8 @@ def missing_pin_coverage(root, slugs):
     start_pin = buffer_module.BUFFER_START_PIN
 
     for slug in slugs:
+        if not article_pins_allowed(root, slug):
+            continue
         pins = pins_for_slug(root, slug)
         if pins is None:
             problems.append("記事 %s のピン番号を解決できませんでした" % slug)

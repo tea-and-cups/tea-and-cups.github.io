@@ -26,6 +26,11 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
        check-pin-image-naming.py
        check-pin-image-style.py <slug>
        check-anchor-consistency.py <slug>
+       check-x-post-length.py <slug>
+     このうちピン系の3本（check-pin-image-naming・check-pin-image-style・check-x-post-length）は、
+     ピンを出さない飲みもの（site/src/data/drinks.ts の pinEnabled が false）の記事では実行しない
+     （D-0359。ほかの検査はすべて実行する）。公開開始前の飲みもの（launched が false）の記事は、
+     チェック群より前にNGで中断する。drinks.ts を true に変えるだけで公開できるようになる。
      ※quality-reviewer依頼前にも同じチェックを実行する運用は変えない。
        ここでの再実行は、レビュー往復中のEditで内容が変わっている可能性が
        あるための最終確認である。
@@ -111,6 +116,7 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
   --revise <slug> [--dry-run]:
     posts側に記事が無い場合・下書きが無い場合・下書きの status が published
     でない場合・下書きが posts側と差分なしの場合は、いずれも中断する。
+    公開中の記事を、公開開始前の飲みもの（drinks.ts の launched が false）へ変える改修も中断する（D-0359）。
     posts側の対象記事が git の HEAD と違えば、--prepare-revise・--revise とも入口で止める
     （posts側を直接編集した改修を通さない。posts側を戻して --prepare-revise からやり直す・L096・D-0328）。
     公開前チェックは10本から check-pin-image-naming・check-pin-image-style・
@@ -206,6 +212,9 @@ import subprocess
 import sys
 from datetime import date, datetime, timedelta, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import drinks_lib  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE = os.path.join(ROOT, "site")
 SCRIPTS_DIR = os.path.join(ROOT, "site", "scripts")
@@ -238,14 +247,15 @@ PRE_PUBLISH_CHECKS = [
     ("check-x-post-length.py", True, []),
 ]
 
-# --revise 用: Pin・SNS投稿文はrevise（再公開）で内容が変わらないため除外する3本と、
-# 新規公開だけにかける季節の山の台帳の行チェック（D-0275）。
-REVISE_EXCLUDED_CHECKS = {
-    "check-advance-pin-today.py",
+# ピン・SNS投稿文の検査。ピンを出さない飲みものの記事の新規公開では外す（D-0359）。
+PIN_CHECKS = {
     "check-pin-image-naming.py",
     "check-pin-image-style.py",
     "check-x-post-length.py",
 }
+# --revise 用: Pin・SNS投稿文はrevise（再公開）で内容が変わらないため除外する3本と、
+# 新規公開だけにかける季節の山の台帳の行チェック（D-0275）。
+REVISE_EXCLUDED_CHECKS = PIN_CHECKS | {"check-advance-pin-today.py"}
 REVISE_PUBLISH_CHECKS = [
     c for c in PRE_PUBLISH_CHECKS if c[0] not in REVISE_EXCLUDED_CHECKS
 ]
@@ -287,16 +297,40 @@ def required_products(category):
     return 1
 
 
+def pins_expected(draft_path):
+    """ピンを出す飲みものの記事か。判定できないときは True（ピン系の検査を外さない）。"""
+    try:
+        return drinks_lib.front_pins_allowed(drinks_lib.read_front(draft_path) or {})
+    except drinks_lib.DrinksError:
+        return True
+
+
+def check_drink_launch(path):
+    """公開開始前の飲みものの記事を止める（D-0359）。戻り値: (通すか, 表示する1行)。
+    設定を読み取れないときは通さない。"""
+    try:
+        error = drinks_lib.launch_error(drinks_lib.read_front(path) or {})
+    except drinks_lib.DrinksError as e:
+        error = str(e)
+    if error:
+        return False, "  NG  飲みものの公開開始の確認: %s" % error
+    return True, "  OK  飲みものの公開開始の確認"
+
+
 def publish_checks(draft_path):
-    """初回公開用のチェック群。商品点数の要求だけ category で切り替える。
+    """初回公開用のチェック群。商品点数の要求を category で切り替え、ピンを出さない飲みものの
+    記事ではピン系の3本（PIN_CHECKS）を外す（D-0359）。
 
     初回公開に限り --new を付け、もしもアフィリエイトのリンクを含む記事を不合格にする
     （新規記事は楽天アフィリエイトのみ・D-0260）。--revise はこの関数を通らないため、
     既存記事のもしものリンクは、第2段（D-0261）で移せなかった商品の分だけ残るため従来どおり通る。
     """
     n = required_products(read_category(draft_path))
+    pins = pins_expected(draft_path)
     checks = []
     for name, takes_slug, extra_args in PRE_PUBLISH_CHECKS:
+        if name in PIN_CHECKS and not pins:
+            continue
         if name == "check-product-link-presence.py":
             extra_args = ["--min", str(n), "--new"]
         checks.append((name, takes_slug, extra_args))
@@ -942,6 +976,11 @@ def _run_revise(rest_args):
             "この記事は公開済みのため、下書きの status は published のまま修正してください"
             % (slug, status)
         )
+
+    launch_ok, launch_line = check_drink_launch(draft_path)
+    if not launch_ok and check_drink_launch(published_path)[0]:
+        out(launch_line)
+        return abort("公開中の記事を公開開始前の飲みものへ変える改修のため、以降の処理（コピー・commit・push）は一切実行していません")
 
     out("  週3本の確認（10〜12月の gift・seasons 週3本・GD-0043）")
     quota_ok, quota_line = check_category_quota(read_category(published_path), True, today_arg)
@@ -1865,7 +1904,14 @@ def _run(attempt):
 
     # 2. 公開前チェック群
     out("2. 公開前チェック群")
+    launch_ok, launch_line = check_drink_launch(draft_path)
+    out(launch_line)
+    if not launch_ok:
+        attempt["failed_check"] = "drink-launch"
+        return abort("公開開始前の飲みものの記事のため、以降の処理（status書き換え・コピー・commit・push）は一切実行していません")
     new_checks = publish_checks(draft_path)
+    if not pins_expected(draft_path):
+        out("  ピンを出さない飲みものの記事のため、ピン系の3本（%s）は実行しない（D-0359）" % "・".join(sorted(PIN_CHECKS)))
     out("  商品点数の必須数: %d点（category: %s）" % (required_products(read_category(draft_path)), read_category(draft_path)))
     quota_ok, quota_line = check_category_quota(read_category(draft_path), False, today_arg)
     out(quota_line)

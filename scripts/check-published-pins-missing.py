@@ -2,6 +2,9 @@
 r"""公開済み（status: published）記事のうち、ピンが1枚も作られていないものを
 機械検知する（読み取り専用・D-0120／2段構え化・D-0121）。
 
+ピンを出さない飲みものの記事（site/src/data/drinks.ts の pinEnabled が false）は、ピンが無いのが
+正しいため、警告から除く（判定は drinks_lib.py・D-0359）。
+
 判定方式（2段構え）:
   - site/src/content/posts/ の各記事は、先頭20行程度のみを読み frontmatterの
     `status: published` の有無を判定する（本文全体は読まない。記事数が増えても
@@ -51,6 +54,9 @@ session-start-check.py の子スクリプトとして登録する（正常とみ
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import drinks_lib  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 POSTS_DIR = os.path.join(ROOT, "site", "src", "content", "posts")
@@ -140,7 +146,8 @@ def main():
 
     # 第1段（安い処理）: ファイル名のみからslugを抽出する。
     stage1_slugs, filename_unrecognized, filename_slug = extract_pin_slugs_from_filenames(pin_filenames)
-    missing = sorted(slug for slug in published if slug not in stage1_slugs)
+    missing = sorted(slug for slug in published
+                     if slug not in stage1_slugs and drinks_lib.pins_allowed(slug))
 
     unresolved_files = []
 
@@ -163,7 +170,7 @@ def main():
                 unresolved_files.append(fname)
 
         combined_slugs = stage1_slugs | body_slugs
-        missing = sorted(slug for slug in published if slug not in combined_slugs)
+        missing = [slug for slug in missing if slug not in combined_slugs]
 
     output_lines = []
 
