@@ -4,7 +4,7 @@ slug: valentine-2027-morozoff-tea-pot-chocolate
 date: 2026-12-27
 updated: 2026-12-27
 description: 2027年のバレンタインに向けて、モロゾフの新作「旅するティーポット」など紅茶をモチーフにしたチョコレート缶の発表内容を、報道の記載どおりに整理しました。あわせて、チョコレートの香りの紅茶を家で選ぶ3つの商品も紹介します。
-tags: [バレンタイン, 2027, モロゾフ, フレーバーティー, チョコレート, 紅茶ギフト, 先行受付]
+tags: [バレンタイン, "2027", モロゾフ, フレーバーティー, チョコレート, 紅茶ギフト, 先行受付]
 hero: /images/valentine-2027-morozoff-tea-pot-chocolate/hero.webp
 status: published
 category: seasons
