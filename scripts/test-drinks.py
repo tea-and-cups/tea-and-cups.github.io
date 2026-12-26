@@ -14,7 +14,8 @@ r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記�
   d. drink が未知の値               … 検査で NG
   あわせて、既存記事がすべて紅茶と扱われること・行き先の無いカテゴリへのリンクが無いこと・
   wait-for-deploy.sh --routes の確認対象（通信はダミー）を確かめる
---no-pin            仮記事・仮のピンmdを入れた複製で、公開前の検査（公開開始前は NG・食い違いは NG・公開開始後は
+--no-pin            仮記事・仮のピンmdを入れた複製で、公開前の検査（公開開始前は --dry-run だけ先へ進み、付けない公開は止まる・
+                    whisky-glass は3点必須・tags の数値は NG〔D-0361〕・食い違いは NG・公開開始後は
                     ピン無しで合格・紅茶はピンが無いと NG のまま）、ピン・投稿・動画の経路ごとの除外と拒否、
                     hero だけの依頼文を確かめる（ビルドしない。送信用の値が無いため送信もできない）
 
@@ -459,9 +460,37 @@ def run_code(site, code):
 def run_publish_cases(before, after):
     print("--- 公開前の検査 ---")
     publish = lambda site, slug: run_script(site, "publish-article.py", slug, "--dry-run", "--today", "2027-02-01")
+    notice = "公開開始前のため、本番の公開は止まります"
     code, out = publish(before, WHISKY_DRAFT)
-    check("公開開始前: ウイスキーの記事は NG", code == 1 and "公開開始前" in out and "NG  飲みものの公開開始の確認" in out, out)
+    check("公開開始前の --dry-run: ウイスキーの記事はほかのチェックまで進み、注意を出して合格（D-0361）",
+          code == 0 and notice in out and "OK  check-anchor-consistency.py" in out and "dry-run 完了" in out, out)
+    drafts = os.path.join(os.path.dirname(before), "output", "articles")
+    path = os.path.join(drafts, WHISKY_DRAFT + ".md")
+    text = read(path)
+    code, out = run_script(before, "publish-article.py", WHISKY_DRAFT)
+    check("公開開始前の本番: ウイスキーの記事は止まり、下書きも公開側も変わらない",
+          code == 1 and "NG  飲みものの公開開始の確認" in out and "OK  check-" not in out and read(path) == text
+          and not os.path.exists(os.path.join(before, "src", "content", "posts", WHISKY_DRAFT + ".md")), out)
     print(ng_lines(out))
+    write(os.path.join(drafts, "kari-michi.md"), draft("kari-michi", "whisky-types", "coffee"))
+    code, out = publish(before, "kari-michi")
+    check("未知の飲みものは --dry-run でも止まる", code == 1 and "NG  飲みものの公開開始の確認" in out and notice not in out, out)
+
+    link = "[検証用の商品（楽天市場）](https://hb.afl.rakuten.co.jp/hgc/kensho/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fkensho%2F1%2F)"
+    for count in (2, 3):
+        slug = "kari-glass-%d" % count
+        body = draft(slug, "whisky-glass", "whisky")
+        assert body.count(link) == 1
+        write(os.path.join(drafts, slug + ".md"), body.replace(
+            link, "\n\n".join(link.replace("kensho%2F1%2F", "kensho%2F{}%2F".format(n)) for n in range(1, count + 1))))
+        code, out = publish(before, slug)
+        check("whisky-glass で商品%d点は%s" % (count, "合格" if count == 3 else "NG"),
+              code == 0 if count == 3 else (code == 1 and "NG  check-product-link-presence.py" in out), out)
+    for slug, tags, ok in (("kari-tag-ng", "[検証用, 2027]", False), ("kari-tag-ok", '[検証用, "2027"]', True)):
+        write(os.path.join(drafts, slug + ".md"), draft(slug, "whisky-types", "whisky").replace("tags: [検証用]", "tags: " + tags))
+        code, out = publish(before, slug)
+        check("tags: %s は%s" % (tags, "合格" if ok else "NG（直し方つき）"),
+              code == 0 if ok else (code == 1 and "tagsの値が文字列: NG" in out and '"2027" と引用符で囲んで' in out), out)
     for slug in ("kari-kuichigai", "kari-kuichigai-2"):
         code, out = publish(after, slug)
         check("食い違い（%s）は NG" % slug, code == 1 and "飲みものとカテゴリの組み合わせ: NG" in out, out)

@@ -13,6 +13,8 @@
   5. hero画像の実ファイルが site/public/ 配下に実在するか（2026-08-15・D-0126。frontmatterに
      heroキーがあるだけでは画像が実際に生成・配置されたことの保証にならないため、画像が無いまま
      quality-reviewer依頼・公開へ進む経路を塞ぐ）
+  6. tags の値がすべて文字列か（D-0361。引用符の無い 2027・2027-01-01・true などは YAML で数値・日付・真偽値に
+     なり、公開後のビルドが止まる。判定はビルドが使う js-yaml の型の決まりに合わせる）
 
 使い方:
   python site/scripts/check-article-portability.py <slug>
@@ -140,6 +142,65 @@ def check_html_free(body):
     return ok, detail
 
 
+# 引用符の無い値のうち、js-yaml（Astro が frontmatter を読む部品）が文字列以外にする形。
+# yes・no・on・off は js-yaml では文字列のため含めない。
+NON_STRING_SCALARS = [
+    ("空の値", re.compile(r"(?:~|null|Null|NULL|-)?")),
+    ("真偽値", re.compile(r"true|True|TRUE|false|False|FALSE")),
+    ("数値", re.compile(
+        r"[-+]?(?:0b[01]+|0x[0-9a-fA-F]+|0o[0-7]+|[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?)"
+        r"|\.[0-9]+(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)")),
+    ("日付", re.compile(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+        r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?"
+        r"(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?")),
+]
+
+
+def split_tags(fm_text):
+    """frontmatter の tags の値を、引用符を付けたままの文字列のリストで返す。読み取れない形なら None。
+    [a, b]（複数行も可）と、行頭が - の並びの両方を読む。"""
+    m = re.search(r"^tags:[ \t]*(.*(?:\r?\n(?:[ \t]+.*|[ \t]*-.*|\].*|[ \t]*))*)", fm_text, re.M)
+    if not m:
+        return []
+    text = m.group(1).strip()
+    if not text.startswith("["):
+        lines = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+        if not lines or not all(re.match(r"-(?:\s|$)", l) for l in lines):
+            return None
+        return [re.sub(r"\s+#.*$", "", l[1:]).strip() for l in lines]
+    items, current, quote = [], "", None
+    for ch in text[1:]:
+        if quote:
+            current += ch
+            quote = None if ch == quote else quote
+        elif ch in "\"'" and not current.strip():
+            current += ch
+            quote = ch
+        elif ch in ",]":
+            items.append(current.strip())
+            current = ""
+            if ch == "]":
+                return items[:-1] if items[-1] == "" else items  # 末尾の , は値に数えない
+        else:
+            current += ch
+    return None
+
+
+def check_tags_strings(fm_text):
+    items = split_tags(fm_text)
+    if items is None:
+        return False, "tags を読み取れません。tags: [紅茶, \"2027\"] の形で書いてください"
+    detail = []
+    for item in items:
+        kind = next((name for name, pattern in NON_STRING_SCALARS if pattern.fullmatch(item)), None)
+        if kind == "空の値":
+            detail.append(f"{item or '（空）'} は空の値です。値を消すか、文字列なら \"{item or '…'}\" と引用符で囲んでください")
+        elif kind:
+            detail.append(f"{item} は{kind}として読まれ、ビルドが止まります。\"{item}\" と引用符で囲んでください")
+    return not detail, "; ".join(detail)
+
+
 # 商品リンクのホスト。楽天アフィリエイト（D-0260）ともしもアフィリエイトを同等に扱う。
 AFFILIATE_HOST_RE = r"(?:af\.moshimo\.com|hb\.afl\.rakuten\.co\.jp)"
 
@@ -185,6 +246,7 @@ def check_article(path, allowed_slugs):
     results.append(("frontmatter必須9項目", *check_frontmatter_keys(keys, values)))
     results.append(("category(許可値)", *check_category(values, allowed_slugs)))
     results.append(("飲みものとカテゴリの組み合わせ", *check_drink_category(values, allowed_slugs)))
+    results.append(("tagsの値が文字列", *check_tags_strings(fm_text)))
     results.append(("本文の純Markdown性", *check_html_free(body)))
     results.append(("商品リンクのURL直書き", *check_affiliate_links_plain(body)))
     results.append(("hero画像の実在", *check_hero_exists(values)))
