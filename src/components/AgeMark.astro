@@ -1,0 +1,7 @@
+---
+// お酒の記事に付ける「20歳から」の印（段4）。記事が並ぶ所には、どの一覧でもこれを付ける。
+// drink（記事の飲みものの slug）を渡すだけで、お酒でなければ何も出さない。
+import { getDrink } from '../data/drinks';
+const { drink } = Astro.props;
+---
+{getDrink(drink)?.isAlcohol && <Fragment>{' '}<span class="age-mark">20歳から</span></Fragment>}

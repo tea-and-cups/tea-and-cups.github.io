@@ -1,11 +1,16 @@
 ---
-// 記事カード（トップ・カテゴリ一覧・記事末の関連記事で共通利用）。
+// 記事カード（トップ・記事一覧・カテゴリ一覧・記事末の関連記事で共通利用）。
 // サムネイルのパスはslugから導出する（/images/{slug}/thumb.webp）。
-// frontmatterにキーを足さないための規約（CLAUDE.md 9-2規約1の9項目を維持）。
-// thumb.webp は site/scripts/hero-to-webp.py が hero.webp と必ずセットで書き出す。
+// frontmatterにキーを足さないための規約（rules/portability.md）。
+// thumb.webp は site/scripts/hero-to-webp.py が hero.webp と必ずセットで書き出す。画像は切り抜かず、元の比率で出す。
+// 飲みものの色の印と名前を付け、お酒の記事には「20歳から」の印が自動で付く（段4）。
+// brief: トップの「最近の読みもの」用。カテゴリ・日付・説明を出さない
+import AgeMark from './AgeMark.astro';
 import { categoryName } from '../data/categories';
-const { post, eager = false } = Astro.props;
+import { getDrink } from '../data/drinks';
+const { post, eager = false, brief = false } = Astro.props;
 const { slug, title, description, category, date } = post.data;
+const drink = getDrink(post.data.drink);
 const fmt = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 ---
 <li class="post-card">
@@ -21,11 +26,11 @@ const fmt = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: '2-digit'
     />
     <span class="post-card-body">
       <span class="post-card-meta">
-        <span class="category-label">{categoryName(category)}</span>
-        <time class="post-card-date" datetime={date.toISOString()}>{fmt}</time>
+        <span class="drink-label" style={`--drink:${drink.color}`}>{drink.name}<AgeMark drink={drink.slug} />{!brief && <span class="post-card-category">{categoryName(category)}</span>}</span>
+        {!brief && <time class="post-card-date" datetime={date.toISOString()}>{fmt}</time>}
       </span>
       <span class="post-card-title">{title}</span>
-      <span class="post-card-desc">{description}</span>
+      {!brief && <span class="post-card-desc">{description}</span>}
     </span>
   </a>
 </li>

@@ -4,7 +4,8 @@
 // カテゴリを増やすときは categories.ts に1件足し、同名のWebPを置くだけでよい。
 import { SHOW_CATEGORY_COUNT, categoryImagePath, categoryPath } from '../data/categories';
 
-const { category, count = 0, eager = false } = Astro.props;
+// description: 飲みものが2つ以上のカテゴリで、名前を並べた文に替えるときに渡す（site.ts の categoryWording）
+const { category, count = 0, eager = false, description = category.description } = Astro.props;
 const src = categoryImagePath(category.slug);
 ---
 <li class="category-card">
@@ -24,7 +25,7 @@ const src = categoryImagePath(category.slug);
       <span class="category-card-title">
         {category.name}{SHOW_CATEGORY_COUNT && <span class="category-card-count">（{count}記事）</span>}
       </span>
-      <span class="category-card-desc">{category.description}</span>
+      <span class="category-card-desc">{description}</span>
     </span>
   </a>
 </li>

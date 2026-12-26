@@ -1,0 +1,91 @@
+---
+// 飲みもの別のページ（/tea/・/whisky/ …。段4）。公開中の飲みもの（data/site.ts の activeDrinks）の数だけ作られる。
+// 中身は drinks.ts の設定と、editorial.ts の THEME_CARDS・DRINK_QUESTIONS から組み立てる。
+// 記事が足りない欄・設定の無い欄は、欄ごと出さない。
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AlcoholNotice from '../../components/AlcoholNotice.astro';
+import AgeMark from '../../components/AgeMark.astro';
+import ThemeIcon from '../../components/ThemeIcon.astro';
+import { categoryName, categoryPath } from '../../data/categories';
+import { DRINK_QUESTIONS, THEME_CARDS } from '../../data/editorial';
+import { activeDrinks, drinkEntry, drinkPath, drinkSeason, drinkStyle, drinkThemes, getPublishedPosts } from '../../data/site';
+
+export async function getStaticPaths() {
+  return activeDrinks(await getPublishedPosts()).map((drink) => ({ params: { drink: drink.slug }, props: { drink } }));
+}
+
+const NEW_POSTS = 8;
+const { drink } = Astro.props;
+const allPosts = await getPublishedPosts();
+const posts = allPosts.filter((p) => p.data.drink === drink.slug);
+const findPost = (slug) => posts.find((p) => p.data.slug === slug);
+const entry = drinkEntry(drink, posts);
+const entrySlugs = entry.map((item) => item.post.data.slug);
+const themes = drinkThemes(drink).map((c) => {
+  const card = THEME_CARDS[c.slug] ?? {};
+  return { ...c, mark: card.mark, icon: card.icon, note: card.note ?? c.description, featured: findPost(card.featured) };
+});
+const questions = (DRINK_QUESTIONS[drink.slug] ?? []).filter((q) => findPost(q.slug));
+const season = drinkSeason(drink, posts);
+// 入口の3本と同じ記事は、新しい記事の欄に重ねて出さない
+const recent = posts.filter((p) => !entrySlugs.includes(p.data.slug)).slice(0, NEW_POSTS);
+const others = activeDrinks(allPosts).filter((d) => d.slug !== drink.slug);
+const otherLine = (d) => (d.isAlcohol ? `${d.name}の読みものも。` : drink.isAlcohol ? `お酒を飲まない日は、${d.name}を。` : `気分を変える日は、${d.name}を。`);
+const title = drink.pageTitle ?? `${drink.name}の記事`;
+const lead = drink.lead ?? `${drink.name}の記事をまとめています。`;
+const description = drink.pageDescription ?? lead;
+const breadcrumbs = [{ label: 'ホーム', href: '/' }, { label: drink.name }];
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.label, item: c.href ? new URL(c.href, Astro.site).href : pageUrl })),
+  },
+  { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description, url: pageUrl, inLanguage: 'ja' },
+];
+const NUMBERS = ['一', '二', '三'];
+---
+<BaseLayout title={title} description={description} jsonLd={jsonLd} pageClass="drink-page" drink={drink.slug} section={drink.slug} showRecentPosts={false}>
+  <div style={drinkStyle(drink)}>
+    <section class="drink-hero" aria-labelledby="drink-title"><div class="drink-hero__inner">
+      <div class="drink-hero__copy">
+        <nav class="drink-hero__crumbs" aria-label="パンくずリスト"><a href="/">ホーム</a><span aria-hidden="true">/</span><span aria-current="page">{drink.name}</span></nav>
+        <h1 id="drink-title">{drink.name}</h1>
+        <p class="drink-hero__lead">{lead}</p>
+        {drink.isAlcohol && <AlcoholNotice position="hero" />}
+        {entry.length > 0 ? <a class="drink-hero__button" href="#start">{drink.ctaLabel ?? 'はじめての3本を読む'}</a> : <a class="drink-hero__button" href="#articles">{drink.name}の記事を見る</a>}
+      </div>
+      {drink.image && <div class="drink-hero__photo" data-drink-hero>
+        <img src={drink.image} alt={drink.imageAlt ?? ''} style={`object-position:${drink.imageFocus ?? '50% 50%'}`} width="1600" height="900" fetchpriority="high" />
+        {drink.video && <video data-src={drink.video} poster={drink.image} style={`object-position:${drink.imageFocus ?? '50% 50%'}`} muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>}
+        <span class="drink-hero__note">イメージ画像</span>
+      </div>}
+    </div></section>
+
+    {entry.length > 0 && <section class="drink-start container" id="start"><h2>はじめての方は、<br />この順番で。</h2><ol>{entry.map((item, i) => <li><a href={`/posts/${item.post.data.slug}/`}><span class="drink-start__no" aria-hidden="true">{NUMBERS[i]}</span><span><span class="drink-start__title">{item.label}<AgeMark drink={drink.slug} /></span><span class="drink-start__note">{item.note}</span></span></a></li>)}</ol></section>}
+
+    {themes.length > 0 && <section class="drink-themes container" id="themes"><h2>テーマから探す</h2><div class="theme-tiles">{themes.map((t) => <div class="theme-tile"><a class="theme-tile__main" href={categoryPath(t.slug)}>{t.icon ? <ThemeIcon name={t.icon} /> : t.mark && <span class="theme-tile__mark" aria-hidden="true">{t.mark}</span>}<span class="theme-tile__name">{t.name}</span><span class="theme-tile__note">{t.note} <span aria-hidden="true">→</span></span></a>{t.featured && <a class="theme-tile__pick" href={`/posts/${t.featured.data.slug}/`}><small>まず読むなら</small>{t.featured.data.title.split('｜')[0]}<AgeMark drink={drink.slug} /></a>}</div>)}</div></section>}
+
+    {season && <section class="drink-season"><div class="drink-season__inner container"><div><h2>{season.title}</h2><p>{season.text}</p>{drink.isAlcohol && <p class="drink-season__notice">お酒は20歳になってから。贈る相手の年齢も確かめて。</p>}</div><a class="drink-season__button" href={season.href}>{season.label}</a></div></section>}
+
+    {questions.length > 0 && <section class="drink-questions container" id="popular-questions"><h2>よく検索されている疑問</h2><ul class="line-list">{questions.map((q) => <li><a href={`/posts/${q.slug}/`}><span>{q.label}<AgeMark drink={drink.slug} /></span><span aria-hidden="true">→</span></a></li>)}</ul></section>}
+
+    {recent.length > 0 && <section class="drink-articles container" id="articles"><h2>{drink.name}の{posts.length > recent.length + entry.length ? '新しい記事' : '記事'}</h2><ul class="line-list line-list--two">{recent.map((p) => <li><a href={`/posts/${p.data.slug}/`}><span>{p.data.title}<AgeMark drink={drink.slug} /></span><span class="line-list__side">{categoryName(p.data.category)}</span></a></li>)}</ul></section>}
+
+    {others.length > 0 && <section class="drink-others container" aria-label="ほかの飲みもの">{others.map((d) => <a href={drinkPath(d.slug)} style={drinkStyle(d)}><span class="drink-others__line">{otherLine(d)}{d.isAlcohol && <AlcoholNotice position="card" />}</span><span>{d.name}のページへ <span aria-hidden="true">→</span></span></a>)}</section>}
+  </div>
+  {drink.video && <script is:inline>
+    (() => {
+      /* 写真の上で、注ぐ動画を一度だけ再生する。動きを減らす設定・通信量の節約中・再生できないときは写真のまま */
+      const photo = document.querySelector('[data-drink-hero]'), video = photo && photo.querySelector('video'); if (!video) return;
+      if (matchMedia('(prefers-reduced-motion:reduce)').matches || (navigator.connection || {}).saveData) { video.remove(); return; }
+      video.muted = true;
+      video.addEventListener('playing', () => photo.classList.add('is-playing'), { once: true });
+      video.addEventListener('error', () => photo.classList.remove('is-playing'));
+      const start = () => { if (document.hidden || scrollY > photo.offsetTop + photo.offsetHeight) return; video.src = video.dataset.src; const p = video.play(); if (p && p.catch) p.catch(() => {}); };
+      if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+      addEventListener('pagehide', () => video.pause(), { once: true });
+    })();
+  </script>}
+</BaseLayout>

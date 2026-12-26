@@ -1,0 +1,7 @@
+---
+// テーマのカードの絵（editorial.ts の THEME_CARDS の icon）。無い名前なら何も出さない。色は飲みものの色（--drink）。
+const { name } = Astro.props;
+---
+{name === 'barrel' && <svg class="theme-tile__icon" viewBox="0 0 120 100" aria-hidden="true"><path d="M28 14 H92 Q106 50 92 86 H28 Q14 50 28 14 Z" fill="var(--drink)" /><path d="M22 32 H98 M20 68 H100" stroke="#3a2a1f" stroke-width="5" /><path d="M46 14 Q40 50 46 86 M74 14 Q80 50 74 86" stroke="#8a4f14" stroke-width="2" fill="none" /></svg>}
+{name === 'highball' && <svg class="theme-tile__icon" viewBox="0 0 120 100" aria-hidden="true"><path d="M39 30 L43 92 H77 L81 30 Z" fill="#dca04c" /><path d="M42 72 L43 92 H77 L78 72 Z" fill="var(--drink)" /><rect x="46" y="36" width="20" height="18" fill="#fff4dd" opacity=".8" transform="rotate(8 56 45)" /><rect x="54" y="56" width="18" height="16" fill="#fff4dd" opacity=".6" transform="rotate(-10 63 64)" /><path d="M36 8 L42 94 H78 L84 8" fill="none" stroke="#3a2a1f" stroke-width="4" stroke-linejoin="round" /></svg>}
+{name === 'snifter' && <svg class="theme-tile__icon" viewBox="0 0 120 100" aria-hidden="true"><path d="M37 46 Q38 72 60 72 Q82 72 83 46 Z" fill="var(--drink)" /><path d="M46 6 Q48 22 40 34 Q30 72 60 74 Q90 72 80 34 Q72 22 74 6" fill="none" stroke="#3a2a1f" stroke-width="4" stroke-linejoin="round" /><path d="M60 74 V88 M42 92 H78" stroke="#3a2a1f" stroke-width="5" stroke-linecap="round" /></svg>}

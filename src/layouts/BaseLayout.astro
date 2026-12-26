@@ -1,16 +1,24 @@
 ---
-import { getCollection } from 'astro:content';
-import { CATEGORIES, categoryName } from '../data/categories';
-import { compareByDateDescThenSlugAsc } from '../data/pagination';
+import AgeMark from '../components/AgeMark.astro';
+import { categoryPath } from '../data/categories';
+import { commonThemes, drinkPath, drinkThemes, getPublishedPosts, siteWording, visibleDrinks } from '../data/site';
 import '../styles/global.css';
-const { title, description, ogImage, ogType = 'website', publishedDate, updatedDate, breadcrumbs = null, jsonLd = null, showRecentPosts = true, pageClass = '' } = Astro.props;
+// drink:       このページの飲みもの（slug）。フッターの新着を同じ飲みものから選ぶ。無ければ全体から選ぶ
+// section:     メニューで今いる場所として示す項目（飲みものの slug か、gift・seasons・articles）
+// hideAlcohol: お酒へのリンクを出さない記事（no-alcohol-links.ts）。メニュー・フッター・新着から、お酒の項目を最初から出力しない
+const { title, description, ogImage, ogType = 'website', publishedDate, updatedDate, breadcrumbs = null, jsonLd = null, showRecentPosts = true, pageClass = '', drink = null, section = null, hideAlcohol = false } = Astro.props;
 const siteName = '琥珀時間';
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImageUrl = ogImage ? new URL(ogImage, Astro.site) : null;
-const publishedPosts = await getCollection('posts', (p) => p.data.status === 'published');
-const footerPosts = [...publishedPosts].sort(compareByDateDescThenSlugAsc).slice(0, 5);
-const footerCategories = CATEGORIES.filter((c) => publishedPosts.some((p) => p.data.category === c.slug));
-const siteJsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: siteName, alternateName: '紅茶とティーカップの静かな時間', url: Astro.site?.href };
+const publishedPosts = await getPublishedPosts();
+const drinks = visibleDrinks(publishedPosts, hideAlcohol);
+const footerPosts = publishedPosts.filter((p) => (drink ? p.data.drink === drink : drinks.some((d) => d.slug === p.data.drink))).slice(0, 3);
+const navItems = [
+  ...drinks.map((d) => ({ key: d.slug, label: d.name, href: drinkPath(d.slug), color: d.color })),
+  ...commonThemes().map((c) => ({ key: c.slug, label: c.name, href: categoryPath(c.slug) })),
+  { key: 'articles', label: 'すべての記事', href: '/articles/' },
+].map((item) => ({ ...item, current: Astro.url.pathname === item.href ? 'page' : item.key === section ? 'true' : undefined }));
+const siteJsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: siteName, alternateName: drinks.length === 1 ? siteWording(drinks).title : 'Kohaku Jikan', url: Astro.site?.href };
 const structuredData = [siteJsonLd, ...(jsonLd ?? [])];
 // 楽天ウェブサービスのクレジット（https://webservice.rakuten.co.jp/guide/credit のテキスト形式。
 // 「ソースの改変はできません」のため、公式のHTMLソースを1文字も変えずに set:html で出す・D-0260）
@@ -54,14 +62,19 @@ const rakutenCredit = `<!-- Rakuten Web Services Attribution Snippet FROM HERE -
 <body class={pageClass}>
   <a class="skip-link" href="#main">本文へスキップ</a>
   <header class="site-header"><div class="site-header__inner">
-    <a href="/" class="brand" aria-label="琥珀時間 トップへ">
-      <svg class="brand__icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M20.5 14.5c-2.2-2.6 2.2-4.6 0-7.6M26 14.5c-2.2-2.6 2.2-4.6 0-7.6M9 19.5h26v6.5a13 13 0 0 1-26 0zM35 23h2.4a4.6 4.6 0 0 1 0 9.2H33.4M5.5 42.5h33" /></svg>
-      <span class="brand__name">琥珀時間</span><span class="brand__en">Kohaku Jikan</span>
-    </a>
-    <nav class="site-nav" aria-label="メインメニュー"><a href="/#first-steps">はじめての方へ</a><a href="/category/tea-leaves/">{categoryName('tea-leaves')}</a><a href="/category/how-to/">{categoryName('how-to')}</a><a href="/category/teaware/">{categoryName('teaware')}</a><a href="/#themes">その他テーマ</a><a href="/articles/">すべての記事</a></nav>
-    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu"><span class="menu-toggle__open">メニュー</span><span class="menu-toggle__close">閉じる</span></button>
+    <a href="/" class="brand" aria-label="琥珀時間 トップへ"><span class="brand__name">琥珀時間</span></a>
+    <nav class="site-nav" aria-label="メインメニュー">{navItems.map((item) => <a href={item.href} aria-current={item.current} style={item.color && `--drink:${item.color}`}>{item.label}</a>)}</nav>
   </div></header>
-  <div class="mobile-menu" id="mobile-menu" hidden><nav aria-label="モバイルメニュー"><a href="/#first-steps">はじめての方へ</a><a href="/category/tea-leaves/">{categoryName('tea-leaves')}</a><a href="/category/how-to/">{categoryName('how-to')}</a><a href="/category/teaware/">{categoryName('teaware')}</a><a href="/#themes">その他テーマ</a><a href="/articles/">すべての記事</a><a href="/about/">このサイトについて</a></nav><p>自分の一杯を、自分で選べるように。</p></div>
+  <script is:inline>
+    /* スマホの1行メニューで、今いるページの項目と、キーボードで選んだ項目が見える位置まで送る */
+    (() => {
+      const nav = document.querySelector('.site-nav');
+      if (!nav) return;
+      const show = (item) => { if (item && item.offsetLeft + item.offsetWidth > nav.offsetLeft + nav.scrollLeft + nav.clientWidth - 40) nav.scrollLeft = item.offsetLeft - nav.offsetLeft - 60; };
+      show(nav.querySelector('[aria-current]'));
+      nav.addEventListener('focusin', (event) => show(event.target));
+    })();
+  </script>
   <main id="main" tabindex="-1">
     {breadcrumbs && <nav class="breadcrumb container" aria-label="パンくずリスト"><ol>{breadcrumbs.map((c, i) => <li>{c.href && i < breadcrumbs.length - 1 ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}</li>)}</ol></nav>}
     <slot />
@@ -69,9 +82,10 @@ const rakutenCredit = `<!-- Rakuten Web Services Attribution Snippet FROM HERE -
   <footer class="site-footer"><div class="site-footer__inner container">
     <div class="footer-brand"><a href="/" class="brand brand--footer"><span class="brand__name">琥珀時間</span><span class="brand__en">Kohaku Jikan</span></a><p>自分の一杯を、自分で選べるように。</p></div>
     <div class="footer-navs">
-      {showRecentPosts && <nav aria-label="最近の記事"><h2>読む</h2>{footerPosts.slice(0, 3).map((post) => <a href={`/posts/${post.data.slug}/`}>{post.data.title}</a>)}</nav>}
-      <nav aria-label="テーマ"><h2>テーマ</h2>{footerCategories.map((c) => <a href={`/category/${c.slug}/`}>{c.name}</a>)}</nav>
-      <nav aria-label="案内"><h2>案内</h2><a href="/articles/">すべての記事</a><a href="/about/">このサイトについて</a><a href="/privacy-policy/">プライバシーポリシー</a><a href="#main">ページの先頭へ ↑</a></nav>
+      {showRecentPosts && footerPosts.length > 0 && <nav class="footer-recent" aria-label="最近の記事"><h2>読む</h2>{footerPosts.map((post) => <a href={`/posts/${post.data.slug}/`}>{post.data.title}<AgeMark drink={post.data.drink} /></a>)}</nav>}
+      {drinks.map((d) => <nav aria-label={`${d.name}のテーマ`}><h2><a href={drinkPath(d.slug)}>{d.name}</a></h2>{drinkThemes(d).map((c) => <a href={categoryPath(c.slug)}>{c.name}</a>)}</nav>)}
+      <nav aria-label="贈りものと季節"><h2>贈る・季節</h2>{commonThemes().map((c) => <a href={categoryPath(c.slug)}>{c.name}</a>)}</nav>
+      <nav aria-label="案内"><h2>案内</h2><a href="/articles/">すべての記事</a><a href="/about/">このサイトについて</a><a href="/privacy-policy/">プライバシーポリシー</a><a href="https://jp.pinterest.com/kohakujikan/" target="_blank" rel="noopener">Pinterest ↗<span class="visually-hidden">（新しいタブで開きます）</span></a><a href="#main">ページの先頭へ ↑</a></nav>
     </div>
     <p class="footer-disclosure">当サイトはアフィリエイトプログラムに参加しています。商品リンクから購入された場合、紹介料が支払われることがあります。</p>
     <p class="footer-credit"><Fragment set:html={rakutenCredit} /></p>
@@ -79,13 +93,6 @@ const rakutenCredit = `<!-- Rakuten Web Services Attribution Snippet FROM HERE -
   </div></footer>
   <script is:inline>
     (() => {
-      const toggle = document.querySelector('.menu-toggle'), menu = document.getElementById('mobile-menu'); if (!toggle || !menu) return;
-      const bg = [document.querySelector('.skip-link'), document.querySelector('.brand'), document.querySelector('.site-nav'), document.getElementById('main'), document.querySelector('.site-footer')].filter(Boolean);
-      const close = (restore = true) => { if (toggle.getAttribute('aria-expanded') !== 'true') return; toggle.setAttribute('aria-expanded', 'false'); menu.classList.remove('is-open'); bg.forEach((el) => el.inert = false); document.documentElement.classList.remove('is-menu-open'); setTimeout(() => menu.hidden = true, 180); if (restore) toggle.focus(); };
-      const open = () => { menu.hidden = false; requestAnimationFrame(() => menu.classList.add('is-open')); toggle.setAttribute('aria-expanded', 'true'); bg.forEach((el) => el.inert = true); document.documentElement.classList.add('is-menu-open'); menu.querySelector('a')?.focus(); };
-      toggle.addEventListener('click', () => toggle.getAttribute('aria-expanded') === 'true' ? close() : open()); menu.addEventListener('click', (e) => { if (e.target.closest('a')) close(false); });
-      document.addEventListener('keydown', (e) => { if (toggle.getAttribute('aria-expanded') !== 'true') return; if (e.key === 'Escape') return close(); if (e.key !== 'Tab') return; const items = [toggle, ...menu.querySelectorAll('a')], first = items[0], last = items.at(-1); if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } });
-      matchMedia('(min-width:1024px)').addEventListener('change', (e) => e.matches && close(false));
       document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (!a) return; const target = document.querySelector(a.getAttribute('href')); if (target && target.id !== 'main') { target.tabIndex = -1; target.focus({ preventScroll: true }); } });
     })();
   </script>

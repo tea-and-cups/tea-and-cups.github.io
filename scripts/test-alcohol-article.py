@@ -324,6 +324,7 @@ def run_build(tmp):
     site = td.prepare(tmp, [lambda: td.tree_from_work(tmp, "whisky")])[0]
     posts = os.path.join(site, "src", "content", "posts")
     tea = [os.path.basename(p)[:-3] for p in glob.glob(os.path.join(posts, "*.md"))]
+    td.set_launched(site)   # 公開開始前の飲みものの記事はページが作られないため（段4）
     td.write(os.path.join(posts, "kari-whisky-shurui.md"), SHURUI)
     td.write(os.path.join(posts, "kari-whisky-glass-erabikata.md"), GLASS.replace("category: whisky-glass", "category: gift"))
     code, out = td.build(tmp, site)

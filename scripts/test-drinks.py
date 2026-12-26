@@ -12,6 +12,9 @@ r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記�
   b. drink 無記入 ＋ whisky-types  … ビルドが止まり、記事名が出る
   c. drink: whisky ＋ gift         … 検査を通り、記事ページが出る
   d. drink が未知の値               … 検査で NG
+  e. 公開開始前（launched が false）… 記事・カテゴリ・/whisky/ のページもリンクも出ない（段4）
+  f. 公開開始後                     … /whisky/ とメニューのリンクが出る。お酒へのリンクを出さない記事には出ない。
+                                      紅茶の記事の関連記事は、ウイスキーの記事を足しても変わらない（段4）
   あわせて、既存記事がすべて紅茶と扱われること・行き先の無いカテゴリへのリンクが無いこと・
   wait-for-deploy.sh --routes の確認対象（通信はダミー）を確かめる
 --no-pin            仮記事・仮のピンmdを入れた複製で、公開前の検査（公開開始前は NG・食い違いは NG・公開開始後は
@@ -263,9 +266,55 @@ def routes(site):
     return proc.returncode, re.findall(r"^OK   200  (\S+)", proc.stdout or "", re.M), (proc.stdout or "") + (proc.stderr or "")
 
 
+def html_of(site, *parts):
+    with io.open(os.path.join(site, "dist", *parts, "index.html"), encoding="utf-8") as f:
+        return f.read()
+
+
+def related_block(html):
+    found = re.search(r'<aside class="related".*?</aside>', html, re.S)
+    return re.findall(r'href="(/posts/[^"]+)"', found.group(0)) if found else []
+
+
+def no_alcohol_link_slugs():
+    """お酒へのリンクを出さない記事の slug（テンプレートと同じ関数を呼ぶ mjs の出力から取る）。"""
+    out = subprocess.run(["node", os.path.join(SCRIPT_DIR, "list-no-alcohol-link-articles.mjs")],
+                         capture_output=True, text=True, encoding="utf-8").stdout
+    return re.findall(r"^  ([a-z0-9-]+)  ", out, re.M)
+
+
+def check_drink_pages(before, whisky):
+    """before: 公開開始前のまま仮記事を入れた複製 ／ whisky: 公開を始めた複製（どちらもビルド済み）。"""
+    print("--- e. 公開開始前 ---")
+    exists = lambda site, *parts: os.path.isfile(os.path.join(site, "dist", *parts, "index.html"))
+    check("記事・カテゴリ・/whisky/ のページが無い", not any(
+        exists(before, *p) for p in (("posts", "kari-whisky-types"), ("category", "whisky-types"), ("whisky",))))
+    pages = glob.glob(os.path.join(before, "dist", "**", "*.html"), recursive=True)
+    linked = []
+    for path in pages:
+        with io.open(path, encoding="utf-8") as f:
+            if "whisky" in f.read():
+                linked.append(path)
+    check("どのページにもウイスキーのリンクが無い（%dページ）" % len(pages), len(pages) > 200 and not linked, repr(linked[:3]))
+    check("/tea/ は出る", exists(before, "tea"))
+
+    print("--- f. 公開開始後 ---")
+    check("/whisky/ が出て、注意表示がボタンより上にある", exists(whisky, "whisky") and
+          0 < html_of(whisky, "whisky").find("alcohol-short--hero") < html_of(whisky, "whisky").find('class="drink-hero__button"'))
+    check("トップのメニューとカードに /whisky/ がある", html_of(whisky).count('href="/whisky/"') >= 2)
+    hidden = no_alcohol_link_slugs()
+    wrong = [s for s in hidden if re.search(r'href="[^"]*whisky', html_of(whisky, "posts", s))]
+    check("お酒へのリンクを出さない記事%d本に、お酒のリンクが無い" % len(hidden), len(hidden) >= 6 and not wrong, repr(wrong))
+    tea = [os.path.basename(p)[:-3] for p in glob.glob(os.path.join(SITE, "src", "content", "posts", "*.md"))]
+    moved = [s for s in tea if related_block(html_of(before, "posts", s)) != related_block(html_of(whisky, "posts", s))]
+    check("紅茶の記事%d本の関連記事が、足す前と同じ" % len(tea), len(tea) >= 170 and not moved, repr(moved[:5]))
+
+
 def run_cases(tmp):
-    plain, whisky, broken, clean = prepare(
-        tmp, [lambda name=name: tree_from_work(tmp, name) for name in ("plain", "whisky", "broken", "clean")])
+    plain, whisky, broken, clean, before = prepare(
+        tmp, [lambda name=name: tree_from_work(tmp, name) for name in ("plain", "whisky", "broken", "clean", "before")])
+    set_launched(whisky)
+    add_article(before, "kari-whisky-types", "whisky-types", "whisky")
     existing = len(glob.glob(os.path.join(plain, "src", "content", "posts", "*.md")))
     add_article(whisky, "kari-whisky-types", "whisky-types", "whisky")
     add_article(whisky, "kari-whisky-gift", "gift", "whisky")
@@ -274,12 +323,14 @@ def run_cases(tmp):
     add_article(broken, "kari-mismatch", "whisky-types", None)
     add_article(plain, "kari-unknown", "tea-leaves", "coffee")
     add_article(plain, "kari-empty", "tea-leaves", "")
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
         whisky_build = pool.submit(build, tmp, whisky)
+        before_build = pool.submit(build, tmp, before)
         broken_build = pool.submit(build, tmp, broken)
         unknown_build = pool.submit(build, tmp, plain)
         (w_code, w_out), (b_code, b_out), (u_code, u_out) = [
             x.result() for x in (whisky_build, broken_build, unknown_build)]
+        n_code, n_out = before_build.result()
 
     print("--- a. whisky ＋ whisky-types ---")
     code, out = run_script(whisky, "check-article-portability.py", "kari-whisky-types")
@@ -318,6 +369,10 @@ def run_cases(tmp):
         check("%s は検査で NG" % slug, code == 1 and "drink" in out, out)
         print("\n".join("    " + l for l in out.splitlines() if "NG" in l))
     check("ビルドも止まる", u_code != 0, "code=%s" % u_code)
+
+    check("公開開始前の複製のビルドが通る", n_code == 0, n_out[-1500:])
+    if n_code == 0 and w_code == 0:
+        check_drink_pages(before, whisky)
 
     print("--- wait-for-deploy.sh --routes の確認対象 ---")
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
