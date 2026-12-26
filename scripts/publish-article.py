@@ -68,6 +68,7 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
   gift・seasons が3本に届かない日」かを判定する。その日は、新規公開は category が gift・seasons
   以外なら NG にし、--revise は今日（日本時間）に date がある gift・seasons の新規公開がまだ
   無ければ NG にする。届く見込みの日・対象期間外は何も変わらない。
+  紅茶だけの決まりで、drink が紅茶以外の記事は止めず、本数にも数えない（D-0362）。
   検証用に --dry-run と一緒に限り --today YYYY-MM-DD で基準日を差し替えられる。
 
 【公開時期の確認（W43監査の採用指示・GD-0050。新規公開だけ。--revise は対象外）】
@@ -300,6 +301,11 @@ def read_category(path):
     return cm.group(2) if cm else None
 
 
+def read_drink(path):
+    """frontmatter の drink の値を返す（書いていない・読めないときは None＝紅茶の扱い）。"""
+    return (drinks_lib.read_front(path) or {}).get("drink")
+
+
 def required_products(category):
     """category に応じた商品点数の必須数（gift・teaware・whisky-glass=3、それ以外=1、不明=3）。"""
     if category is None or category in STRICT_PRODUCT_CATEGORIES:
@@ -381,10 +387,11 @@ def pop_today_arg(args):
     return args[:i] + args[i + 2 :], value, None
 
 
-def check_category_quota(category, revise, today=None, posts_dir=None):
+def check_category_quota(category, revise, today=None, posts_dir=None, drink=None):
     """10〜12月の週3本（GD-0007・GD-0043）の判定を rotate-today-tasks.py の関数で行う。
     必要な日は、新規公開は gift・seasons 以外を NG にし、--revise は今日 gift・seasons の
-    新規公開がまだ無ければ NG にする。戻り値: (通すか, 表示する1行)。
+    新規公開がまだ無ければ NG にする。紅茶以外の飲みもの（drink）の記事は止めない（D-0362）。
+    戻り値: (通すか, 表示する1行)。
     判定の読み込みに失敗したときは通さない（黙って素通りさせない）。
     """
     try:
@@ -393,11 +400,14 @@ def check_category_quota(category, revise, today=None, posts_dir=None):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         status = module.category_quota_status(today or today_jst(), posts_dir or POSTS_DIR)
-        ok, reason = module.category_quota_gate(category, status, revise)
+        ok, reason = module.category_quota_gate(category, status, revise, drink)
+        exempt = not module.quota_applies(drink)
     except Exception as e:  # noqa: BLE001
         return False, "  NG  週3本の確認（判定に失敗: %s）" % e
     if not ok:
         return False, "  NG  週3本の確認: %s" % reason
+    if exempt:
+        return True, "  OK  週3本の確認（drink: %s は対象外。紅茶だけの決まり・D-0362）" % drink
     if status is None:
         return True, "  OK  週3本の確認（対象期間外）"
     return True, "  OK  週3本の確認（%s）" % module.category_quota_lines(status)[0]
@@ -1003,7 +1013,8 @@ def _run_revise(rest_args):
         return abort("公開中の記事を公開開始前の飲みものへ変える改修のため、以降の処理（コピー・commit・push）は一切実行していません")
 
     out("  週3本の確認（10〜12月の gift・seasons 週3本・GD-0043）")
-    quota_ok, quota_line = check_category_quota(read_category(published_path), True, today_arg)
+    quota_ok, quota_line = check_category_quota(
+        read_category(published_path), True, today_arg, drink=read_drink(published_path))
     out(quota_line)
     if not quota_ok:
         return abort("週3本の確認に失敗したため、以降の処理（コピー・commit・push）は一切実行していません")
@@ -1934,7 +1945,8 @@ def _run(attempt):
     if not pins_expected(draft_path):
         out("  ピンを出さない飲みものの記事のため、ピン系の3本（%s）は実行しない（D-0359）" % "・".join(sorted(PIN_CHECKS)))
     out("  商品点数の必須数: %d点（category: %s）" % (required_products(read_category(draft_path)), read_category(draft_path)))
-    quota_ok, quota_line = check_category_quota(read_category(draft_path), False, today_arg)
+    quota_ok, quota_line = check_category_quota(
+        read_category(draft_path), False, today_arg, drink=read_drink(draft_path))
     out(quota_line)
     if not quota_ok:
         attempt["failed_check"] = "category-quota"

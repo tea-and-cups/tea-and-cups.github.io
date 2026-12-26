@@ -64,7 +64,7 @@ check-image-gen-needed-today.py（D-0078）・check-routine-due.py（D-0087）�
 10〜12月の週3本（GD-0007・GD-0043）:
   最後に MONTHLY_NEXT / MONTHLY_NONE の前で、週3本の判定行を出す。対象は 10/1〜12/31 の日本時間の基準日
   （対象期間外は何も出さない）。その週（月〜日）に frontmatter の date がある status: published の
-  gift・seasons 記事を数える（改修は数えない）。足りない本数（3−数えた本数）が今日を含む週の残り日数
+  紅茶（drinks.ts の DEFAULT_DRINK）の gift・seasons 記事を数える（改修と、ほかの飲みものの記事は数えない・D-0362）。足りない本数（3−数えた本数）が今日を含む週の残り日数
   以上なら `CATEGORY_QUOTA_REQUIRED 今週 n/3・残りm日`（報告対象）と題材の探し方の1行を出し、
   MONTHLY_NEXT は改修の行（[改修]・[改修+画像]）を選ばず gift・seasons の [新規記事執筆] の行だけを選ぶ
   （無ければ MONTHLY_NONE）。届く見込みの日は `CATEGORY_QUOTA_OK 今週 n/3`（報告対象外）だけを出す。
@@ -78,6 +78,9 @@ import io
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import drinks_lib  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TASKS_MD = os.path.join(ROOT, "docs", "tasks.md")
@@ -103,7 +106,7 @@ REVISE_EXEMPT_SUFFIX = "（上限外）"
 REVISE_TAG_RE = re.compile(r"^- \[[ xX]\] (?:\[M-\d+\] )?\[(?:改修|改修\+画像)\]")
 
 # 10〜12月の週3本（GD-0007・GD-0043）。数えるのは、その週（日本時間の月〜日）に frontmatter の date が
-# ある status: published の gift・seasons 記事（改修は数えない）。足りない本数が今日を含む週の残り日数
+# ある status: published の紅茶の gift・seasons 記事（改修とほかの飲みものは数えない・D-0362）。足りない本数が今日を含む週の残り日数
 # 以上の日は「今日 gift・seasons の新規記事が必要」とし、MONTHLY_NEXT・publish-article.py に反映する。
 QUOTA_CATEGORIES = ("gift", "seasons")
 QUOTA_WEEKLY_MIN = 3
@@ -319,9 +322,14 @@ def _front_value(front, key):
     return m.group(1).strip("\"'") if m else None
 
 
+def quota_applies(drink):
+    """週3本枠の対象の飲みものか（紅茶だけ・D-0362）。drink が None（無記入）は紅茶として扱う。"""
+    return drink is None or drink == drinks_lib.load_drinks()["default"]
+
+
 def read_published_articles(posts_dir=POSTS_DIR):
-    """posts_dir 直下の status: published の記事を [(date, category), ...] で返す。
-    date・category が読めない記事は含めない。
+    """posts_dir 直下の status: published の紅茶の記事を [(date, category), ...] で返す（週3本枠の計算用）。
+    date・category が読めない記事と、紅茶以外の飲みものの記事（D-0362）は含めない。
     """
     articles = []
     if not os.path.isdir(posts_dir):
@@ -337,7 +345,7 @@ def read_published_articles(posts_dir=POSTS_DIR):
         if not m:
             continue
         front = m.group(1)
-        if _front_value(front, "status") != "published":
+        if _front_value(front, "status") != "published" or not quota_applies(_front_value(front, "drink")):
             continue
         date, category = _front_value(front, "date"), _front_value(front, "category")
         if date and category:
@@ -353,7 +361,8 @@ def jst_today():
 def category_quota_status(today, posts_dir=POSTS_DIR):
     """GD-0007（10〜12月は gift・seasons が週3本以上）の、today（YYYY-MM-DD・日本時間）時点の状態を返す（GD-0043）。
     対象期間外（10/1〜12/31 以外）は None。
-    数えるのは、その週（月〜日）に date がある status: published の gift・seasons 記事。改修は数えない。
+    数えるのは、その週（月〜日）に date がある status: published の紅茶の gift・seasons 記事。
+    改修と、ほかの飲みものの記事は数えない（D-0362）。
     足りない本数が今日を含む週の残り日数以上なら required（今日 gift・seasons の新規記事を出さないと届かない）。
     戻り値: dict(count, remaining_days, required, published_today, week_start, week_end)。
     """
@@ -394,12 +403,12 @@ def category_quota_lines(status):
     return ["CATEGORY_QUOTA_OK 今週 %d/%d" % (status["count"], QUOTA_WEEKLY_MIN)]
 
 
-def category_quota_gate(category, status, revise):
+def category_quota_gate(category, status, revise, drink=None):
     """公開（新規・--revise）が週3本の要件に反しないかを判定する。(通すか, 理由) を返す。
-    required でなければ常に通す。required の日は、新規公開は gift・seasons のみ、
+    紅茶以外の飲みものの記事は止めない（drink が None なら紅茶・D-0362）。required でなければ常に通す。required の日は、新規公開は gift・seasons のみ、
     --revise は今日 gift・seasons の新規公開が既に1本以上あるときだけ通す。
     """
-    if status is None or not status["required"]:
+    if status is None or not status["required"] or not quota_applies(drink):
         return True, None
     head = "gift・seasons が今週 %d/%d 本（残り%d日）で、今日 gift・seasons の新規記事を出さないと週3本に届かない日です" % (
         status["count"], QUOTA_WEEKLY_MIN, status["remaining_days"])

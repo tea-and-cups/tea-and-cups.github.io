@@ -2,11 +2,12 @@
 r"""10〜12月の gift・seasons 週3本の判定（GD-0007・GD-0043）と、型8の執筆年月の再発防止テスト。
 
 本物の docs/tasks.md・site/src/content/posts・output/ には書き込まない。一時ディレクトリに作った
-ダミーの記事と tasks.md を使い、次の4群を確かめる:
+ダミーの記事と tasks.md を使い、次の群を確かめる:
   1. rotate-today-tasks.py の category_quota_status（必要な日・必要でない日・10月より前/12月より後・境界）
   2. rotate-today-tasks.py を --dry-run --date --posts-dir --tasks-file で起動した出力
      （CATEGORY_QUOTA_REQUIRED／OK の行と、MONTHLY_NEXT が改修の行を選ばないこと）
   3. publish-article.py の check_category_quota（新規公開・--revise の通す/止める）と --today の取り扱い
+  3-2. 紅茶以外の飲みものの記事は、止まらず、数えられないこと（D-0362）
   4. check-fact-source.py の型8（「YYYY年M月執筆」を含む節は通り、年月が無い節は止まる）
 最後に参考として、本物の公開記事で 2026-10-13〜10-18 の各日の判定を表示する（読み取りのみ・合否に使わない）。
 
@@ -46,10 +47,10 @@ def write(path, text):
         f.write(text)
 
 
-def article(posts_dir, slug, date, category, status="published"):
+def article(posts_dir, slug, date, category, status="published", drink=None):
     write(os.path.join(posts_dir, slug + ".md"),
-          "---\ntitle: %s\nslug: %s\ndate: %s\nupdated: %s\nstatus: %s\ncategory: %s\n---\n\n本文\n"
-          % (slug, slug, date, date, status, category))
+          "---\ntitle: %s\nslug: %s\ndate: %s\nupdated: %s\nstatus: %s\ncategory: %s\n%s---\n\n本文\n"
+          % (slug, slug, date, date, status, category, "drink: %s\n" % drink if drink else ""))
 
 
 def run_rotate(args):
@@ -206,6 +207,41 @@ def group_publish(rot, pub, tmp):
     check("--today が無ければ何も変えない", rest == ["slug", "--dry-run"] and today is None and err is None)
 
 
+def group_other_drinks(rot, pub, tmp):
+    print("--- 3-2. 紅茶以外の飲みもの（D-0362）---")
+    fri, sun = WEEK["fri"], WEEK["sun"]
+    req_posts = build_posts(tmp, 0)          # 金曜・0本 → 必要
+    for cat in ("whisky-types", "whisky-drinking", "whisky-glass", "gift", "seasons"):
+        for revise in (False, True):
+            ok, line = pub.check_category_quota(cat, revise, fri, req_posts, drink="whisky")
+            check("必要な日・ウイスキー category=%s・%s → 止まらない" % (cat, "--revise" if revise else "新規公開"),
+                  ok and "対象外" in line, line)
+    # 紅茶2本の週の日曜に、ウイスキーの記事だけを足す
+    posts = os.path.join(tmp, "other-drinks")
+    os.makedirs(posts)
+    article(posts, "tea1", "2026-11-03", "gift")
+    article(posts, "tea2", "2026-11-04", "seasons", drink="tea")
+    before = rot.category_quota_status(sun, posts)
+    article(posts, "w-gift", "2026-11-05", "gift", drink="whisky")
+    article(posts, "w-gift-today", sun, "gift", drink="whisky")
+    article(posts, "w-seasons", "2026-11-06", "seasons", drink='"whisky"')
+    article(posts, "w-types", sun, "whisky-types", drink="whisky")
+    after = rot.category_quota_status(sun, posts)
+    check("gift・seasons のウイスキーの記事は数えない（足しても判定が同じ・紅茶は無記入も drink: tea も数える）",
+          before == after and after["count"] == 2 and after["required"] and after["published_today"] == 0,
+          repr((before, after)))
+    ok, line = pub.check_category_quota("how-to", True, sun, posts)
+    check("今日の新規がウイスキーの gift だけなら、紅茶の --revise は止まったまま", not ok, line)
+    for drink in (None, "tea"):
+        ok, line = pub.check_category_quota("how-to", False, sun, posts, drink=drink)
+        check("必要な日・紅茶（drink=%s）の how-to は止まる" % drink, not ok, line)
+        ok, line = pub.check_category_quota("gift", False, sun, posts, drink=drink)
+        check("必要な日・紅茶（drink=%s）の gift は通る" % drink, ok and "CATEGORY_QUOTA_REQUIRED" in line, line)
+    check("公開用のスクリプトが記事から drink を読める（無記入は None）",
+          pub.read_drink(os.path.join(posts, "w-types.md")) == "whisky"
+          and pub.read_drink(os.path.join(posts, "tea1.md")) is None)
+
+
 def group_type8(tmp):
     print("--- 4. 型8（執筆年月）---")
     fs = load("check-fact-source.py")
@@ -244,6 +280,7 @@ def main():
         group_status(rot, tmp)
         group_cli(tmp)
         group_publish(rot, pub, tmp)
+        group_other_drinks(rot, pub, tmp)
         group_type8(tmp)
         show_real(rot)
     finally:
