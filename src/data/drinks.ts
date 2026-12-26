@@ -85,7 +85,7 @@ export const DRINKS = [
     entryNotes: ['まず、ラベルの言葉の意味を知る。', 'ハイボール・水割り・ロックの量を決める。', '飲み方が決まってから、グラスを選ぶ。'],
     seasonPost: null,
     categories: ['whisky-types', 'whisky-drinking', 'whisky-glass'],
-    launched: false,
+    launched: true,
     isAlcohol: true,
     nameWords: ['ウイスキー', 'ウィスキー', 'ウヰスキー', 'ハイボール', 'スコッチ', 'バーボン', 'シングルモルト',
       'whisky', 'whiskey', 'highball', 'scotch', 'bourbon'],
