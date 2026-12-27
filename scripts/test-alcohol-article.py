@@ -262,7 +262,8 @@ def run_publish(tmp):
         td.write(path, text)
         rows = [r for r in pa.publish_checks(path) if r[0] == "check-alcohol-article.py"]
         check("新規公開（%s）で --new つきで1回呼ぶ" % label, rows == [("check-alcohol-article.py", True, ["--new"])], repr(rows))
-    site = td.no_pin_tree(tmp, "flow")   # 仮の下書きだけの複製。公開開始の設定も複製の中だけで変える
+    # 仮の下書きだけの複製と、本文の変換に使う node_modules（D-0365）。公開開始の設定も複製の中だけで変える
+    (site,) = td.prepare(tmp, [lambda: td.no_pin_tree(tmp, "flow")])
     td.set_launched(site)
     drafts = os.path.join(os.path.dirname(site), "output", "articles")
     good = td.draft("kari-good", "whisky-types", "whisky")

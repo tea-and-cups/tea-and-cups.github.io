@@ -19,7 +19,8 @@ r"""飲みもの（src/data/drinks.ts）とカテゴリの組み合わせ・記�
   wait-for-deploy.sh --routes の確認対象（通信はダミー）を確かめる
 --no-pin            仮記事・仮のピンmdを入れた複製で、公開前の検査（公開開始前は --dry-run だけ先へ進み、付けない公開は止まる・
                     whisky-glass は3点必須・tags の数値は NG〔D-0361〕・食い違いは NG・公開開始後は
-                    ピン無しで合格・紅茶はピンが無いと NG のまま）、ピン・投稿・動画の経路ごとの除外と拒否、
+                    ピン無しで合格・紅茶はピンが無いと NG のまま・太字の記号 ** が残る下書きは、紅茶の新規・ウイスキーの
+                    新規・改修のどれでも NG〔D-0365〕）、ピン・投稿・動画の経路ごとの除外と拒否、
                     hero だけの依頼文を確かめる（ビルドしない。送信用の値が無いため送信もできない）
 
 使い方:
@@ -442,6 +443,7 @@ X_MD = """# 検証用
 - 審査: 公開可 2026-01-10
 """
 
+LEFT_BOLD = "検証用の本文です。香りは**産地と製法で変わります。"   # 閉じ忘れの太字（D-0365）
 WHISKY, TEA = "kari-whisky-fuyu", "kari-koucha-fuyu"          # 公開中（seasons・台帳に山あり）
 WHISKY_DRAFT, TEA_DRAFT = "kari-whisky-shitagaki", "kari-koucha-shitagaki"   # 下書き
 WHISKY_PIN, TEA_PIN = 9001, 9002
@@ -580,6 +582,37 @@ def run_publish_cases(before, after):
     check("紅茶の記事はピンが無いと NG のまま", code == 1 and "NG  check-pin-image-style.py" in out, out)
     print(ng_lines(out))
 
+    print("--- 太字の記号 ** の残り（D-0365） ---")
+    drafts = os.path.join(os.path.dirname(after), "output", "articles")
+    for slug, category, drink in (("kari-futoji-koucha", "tea-leaves", None), ("kari-futoji-whisky", "whisky-types", "whisky")):
+        write(os.path.join(drafts, slug + ".md"), draft(slug, category, drink).replace("検証用の本文です。", LEFT_BOLD))
+        code, out = publish(after, slug)
+        check("新規（%s）: ** が残る下書きは公開前チェックで止まる" % (drink or "紅茶"),
+              code == 1 and "NG  check-article-portability.py" in out and "太字の記号の残り: NG" in out, out)
+        print(ng_lines(out))
+    write(os.path.join(drafts, "kari-futoji-ok.md"), draft("kari-futoji-ok", "whisky-types", "whisky").replace(
+        "検証用の本文です。", "選ぶときは**「香り」「渋み」**の2つを見ます。書き方は `**太字**` です。"))
+    code, out = publish(after, "kari-futoji-ok")
+    check("新規: かっこに接する太字（サイトが太字にする形）と、コードの中の ** は通る", code == 0 and "dry-run 完了" in out, out)
+
+
+def run_revise_bold_cases(site):
+    """改修（--revise）でも、太字の記号が残る下書きが止まるか。公開済みとの比較に git が要るため、複製の中に作る。"""
+    print("--- 太字の記号 ** の残り: 改修（D-0365） ---")
+    drafts, posts = os.path.join(os.path.dirname(site), "output", "articles"), os.path.join(site, "src", "content", "posts")
+    for args in (["init", "-q"], ["add", "src/content/posts"],
+                 ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "test"]):
+        subprocess.run(["git", "-c", "core.autocrlf=false", "-C", site] + args, capture_output=True, check=True)
+    for slug in (TEA, WHISKY):
+        text = read(os.path.join(posts, slug + ".md"))
+        for body, ok in ((text.replace("検証用の本文です。", LEFT_BOLD), False), (text.replace("検証用の本文です。", "検証用の本文を直しました。"), True)):
+            write(os.path.join(drafts, slug + ".md"), body)
+            code, out = run_script(site, "publish-article.py", "--revise", slug, "--dry-run", "--today", "2027-02-01")
+            stopped = "NG  check-article-portability.py" in out and "太字の記号の残り: NG" in out
+            check("改修（%s）: %s" % (slug, "** が無ければこの検査を通る" if ok else "** が残る下書きは止まる"),
+                  "OK  check-article-portability.py" in out if ok else code == 1 and stopped, out)
+        os.remove(os.path.join(drafts, slug + ".md"))
+
 
 def run_route_cases(site):
     root = os.path.dirname(site)
@@ -682,11 +715,13 @@ def run_hero_cases(site):
 
 
 def run_no_pin(tmp):
-    before, after = no_pin_tree(tmp, "before"), no_pin_tree(tmp, "after")
+    # 公開前チェックが本文をサイトと同じ変換にかけるため、node_modules も用意する（D-0365）
+    before, after = prepare(tmp, [lambda: no_pin_tree(tmp, "before"), lambda: no_pin_tree(tmp, "after")])
     check("公開開始前・公開開始後の2つの複製を作れる", set_launched(before, False) is False and set_launched(after) is True)
     run_publish_cases(before, after)
     run_route_cases(after)
     run_hero_cases(after)
+    run_revise_bold_cases(after)
 
 
 def main():

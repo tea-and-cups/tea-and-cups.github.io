@@ -15,6 +15,9 @@
      quality-reviewer依頼・公開へ進む経路を塞ぐ）
   6. tags の値がすべて文字列か（D-0361。引用符の無い 2027・2027-01-01・true などは YAML で数値・日付・真偽値に
      なり、公開後のビルドが止まる。判定はビルドが使う js-yaml の型の決まりに合わせる）
+  7. 太字の記号 ** が画面に残らないか（D-0365）。本文は render-markdown.mjs（サイトと同じ変換）で HTML にして、
+     コードの中を除いた文字と画像の説明に ** があれば NG。title・description・tags は変換されずに
+     そのまま出るため、** があれば NG。変換を実行できないときも NG にする（黙って通さない）
 
 使い方:
   python site/scripts/check-article-portability.py <slug>
@@ -22,9 +25,12 @@
 終了コード: 全項目OKなら0、1件でもNGがあれば1
 """
 
+import json
 import os
 import re
+import subprocess
 import sys
+from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drinks_lib  # noqa: E402
@@ -229,8 +235,77 @@ def check_hero_exists(values):
     return False, f"hero画像ファイルが実在しません: {hero}"
 
 
-def check_article(path, allowed_slugs):
+RENDER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "render-markdown.mjs")
+RENDER_TIMEOUT = 100  # publish-article.py の CHECK_TIMEOUT（120秒）より短くする
+
+
+def render_bodies(bodies):
+    """{キー: 本文} を、サイトと同じ変換で {キー: HTML} にする。戻り値: (HTML の辞書 or None, エラー文言)。"""
+    payload = json.dumps([{"id": k, "body": v} for k, v in bodies.items()], ensure_ascii=False)
+    try:
+        r = subprocess.run(["node", RENDER_SCRIPT], input=payload.encode("utf-8"), capture_output=True,
+                           timeout=RENDER_TIMEOUT)
+        if r.returncode == 0:
+            return json.loads(r.stdout.decode("utf-8")), ""
+        lines = [x for x in r.stderr.decode("utf-8", "replace").splitlines() if "Error" in x]
+        return None, lines[0].strip() if lines else f"終了コード {r.returncode}"
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return None, str(e)
+
+
+class _LeftoverBold(HTMLParser):
+    """コード（code・pre）の外に残る ** を、前後の文字と一緒に集める。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.code_depth = 0
+        self.found = []
+
+    def _add(self, text):
+        for m in re.finditer(r"\*\*", text):
+            self.found.append(re.sub(r"\s+", " ", text[max(0, m.start() - 10):m.end() + 12]).strip())
+
+    def handle_starttag(self, tag, attrs):
+        self.code_depth += tag in ("code", "pre")
+        for name, value in attrs:
+            if name in ("alt", "title") and value:
+                self._add(value)
+
+    def handle_endtag(self, tag):
+        if tag in ("code", "pre"):
+            self.code_depth = max(0, self.code_depth - 1)
+
+    def handle_data(self, data):
+        if not self.code_depth:
+            self._add(data)
+
+
+def check_leftover_bold(fm_text, body, html=None):
+    """太字の記号 ** が画面に残らないか。html を渡さなければ、ここで変換する。"""
+    detail = []
+    raw = [line.strip()[:30] for line in fm_text.splitlines() if "**" in line]
+    if raw:
+        detail.append(f"frontmatter に ** があります（変換されずにそのまま出るため、消してください）: {'、'.join(raw)}")
+    if html is None:
+        rendered, error = render_bodies({"body": body})
+        if rendered is None:
+            return False, "; ".join(detail + [
+                f"本文をサイトと同じ変換にかけられません（site で npm install が必要な場合があります）: {error}"])
+        html = rendered["body"]
+    parser = _LeftoverBold()
+    parser.feed(html)
+    parser.close()
+    if parser.found:
+        shown = "、".join(f"「{x}」" for x in parser.found[:5])
+        rest = f" 他{len(parser.found) - 5}か所" if len(parser.found) > 5 else ""
+        detail.append(f"太字の記号 ** が画面に残ります: {shown}{rest}。"
+                      "** が対になっているか、** のすぐ内側に空白が無いかを直してください")
+    return not detail, "; ".join(detail)
+
+
+def check_article(path, allowed_slugs, html=None):
     """1記事分のチェックを実行し、[(項目名, ok, detail), ...] を返す。
+    html: 本文を render_bodies() で変換済みならその HTML（多くの記事を調べるとき、変換を1回にまとめるため）。
 
     check-all-articles-portability.py から共通利用するために、
     main() の判定ロジック本体をここへ切り出したもの（判定ロジックの二重管理を避けるため）。
@@ -250,6 +325,7 @@ def check_article(path, allowed_slugs):
     results.append(("本文の純Markdown性", *check_html_free(body)))
     results.append(("商品リンクのURL直書き", *check_affiliate_links_plain(body)))
     results.append(("hero画像の実在", *check_hero_exists(values)))
+    results.append(("太字の記号の残り", *check_leftover_bold(fm_text, body, html)))
     return results
 
 

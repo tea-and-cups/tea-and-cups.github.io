@@ -25,6 +25,7 @@ r"""W43監査の採用指示で足した公開前チェックの再発防止テ�
     （ピン411・XS-0025・XS-0008・XS-0036・russian-tea-jam-nomikata の69行目前後）
   L 薬剤を勧める投稿文の注意書き（L154）: check-fact-source.py の chemical_caution_hits と、
     check-pin-image-style.py（ピン542以降の X・Threads の投稿文）・post-x-standalone.py での適用
+  M 太字の記号 ** の残り（D-0365）: check-article-portability.py の check_leftover_bold（サイトと同じ変換で HTML にして見る）
 
 本物の記事・ピン・台帳には触れない。A・C は一時ディレクトリにダミーを作り、B は判定関数へ
 ダミーの台帳と日付を渡す。一時ディレクトリは終了時に必ず消す。
@@ -1390,6 +1391,37 @@ def case_l(results, root):
         not any("薬剤の注意書き" in p for p in xs.text_problems(fixed)), xs.text_problems(fixed))
 
 
+def case_m(results):
+    """太字の記号の残り（D-0365）: 変換は render-markdown.mjs（astro.config.mjs の設定）を本当に動かす。"""
+    cap = _load("check-article-portability.py")
+    front = "title: ダミー\ndescription: ダミーです。"
+    cases = [
+        ("かっこに接する太字 → 通す", "必要なのは**「香り」「渋み」**の2つです。", True),
+        ("句点で終わる太字 → 通す", "**先に器を温めます。**これだけで変わります。", True),
+        ("かっこの間の太字（範囲が入れ替わらない） → 通す", "**甲（A）**と**乙（B）**を比べます。", True),
+        ("ふつうの太字 → 通す", "香りは **産地** で変わります。", True),
+        ("太字にならず素通しの記号が無い本文 → 通す", "太字の無い本文です。", True),
+        ("コードの中の ** → 通す", "`**太字**` と書きます。\n\n```\n**そのまま**\n```\n", True),
+        ("閉じ忘れ → NG", "香りは**産地で変わります。", False),
+        ("内側に空白 → NG", "香りは** 産地 **で変わります。", False),
+        ("表の中の閉じ忘れ → NG", "| 項目 | 目安 |\n|---|---|\n| **量 | 3g |\n", False),
+        ("画像の説明の中の ** → NG", "![\\*\\*湯\\*\\*の写真](/images/x/a.webp)", False),
+    ]
+    rendered, error = cap.render_bodies({str(i): body for i, (_n, body, _ok) in enumerate(cases)})
+    results.append(("M: 本文をサイトと同じ設定で変換できる", rendered is not None, error))
+    for i, (name, body, expected) in enumerate(cases):
+        ok, detail = cap.check_leftover_bold(front, body, (rendered or {}).get(str(i), "** 変換できない"))
+        results.append(("M: " + name, ok is expected, detail))
+    bold = (rendered or {}).get("2", "")
+    results.append(("M: 太字の範囲が原稿どおり", "<strong>甲（A）</strong>と<strong>乙（B）</strong>" in bold, bold))
+    for key in ("title", "description"):
+        ok, detail = cap.check_leftover_bold(front.replace(key + ": ", key + ": **強調**"), "本文です。", "<p>本文です。</p>")
+        results.append(("M: %s に ** → NG" % key, not ok and key in detail, detail))
+    cap.RENDER_SCRIPT = os.path.join(SCRIPT_DIR, "no-such-file.mjs")
+    ok, detail = cap.check_leftover_bold(front, "本文です。")
+    results.append(("M: 変換を実行できない → NG（黙って通さない）", not ok and "変換にかけられません" in detail, detail))
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1408,6 +1440,7 @@ def main():
         case_j(results)
         case_k(results, root)
         case_l(results, root)
+        case_m(results)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     failed = 0

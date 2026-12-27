@@ -81,12 +81,16 @@ def main():
     allowed_slugs = cap.load_category_slugs()
     slug_paths = collect_slug_paths(cap)
 
+    # 本文の変換（太字の記号の検査）は、node の起動を1回にまとめる。失敗したら記事ごとの検査に任せる
+    bodies = {slug: cap.split_frontmatter(cap.io_read(path))[1] for slug, path in slug_paths.items()}
+    rendered = cap.render_bodies(bodies)[0] or {}
+
     ng_slugs = 0
     total = len(slug_paths)
 
     for slug in sorted(slug_paths):
         path = slug_paths[slug]
-        results = cap.check_article(path, allowed_slugs)
+        results = cap.check_article(path, allowed_slugs, rendered.get(slug))
         failing = [f"{name}: {detail}" for name, ok, detail in results if not ok]
         if failing:
             ng_slugs += 1
