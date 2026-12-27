@@ -78,18 +78,18 @@ def test_decide(tmp):
 
     def first(*a, **k):
         return w.decide(*a, **k)[0]
-    check("開始日前 → 実行しない", first("2027-01-03", themes, [], None).startswith("WHISKY_SKIP 開始日前"))
-    check("開始日前は、完了・作業中より先に判定する", first("2027-01-03", [], ["x"], "作業中").startswith("WHISKY_SKIP 開始日前"))
+    check("開始日前 → 実行しない", first("2026-12-27", themes, [], None).startswith("WHISKY_SKIP 開始日前"))
+    check("開始日前は、完了・作業中より先に判定する", first("2026-12-27", [], ["x"], "作業中").startswith("WHISKY_SKIP 開始日前"))
     check("題材なし → 試験の12本が完了", "試験の12本が完了" in first("2027-02-01", [], [], "作業中"))
-    check("今日公開済み → 実行しない（作業中より先）", first("2027-01-04", themes, ["a"], "作業中").startswith("WHISKY_SKIP 今日すでに"))
-    check("紅茶の日次が作業中 → WHISKY_WAIT", first("2027-01-04", themes, [], "作業中").startswith("WHISKY_WAIT"))
-    lines = w.decide("2027-01-04", themes, [], None)
+    check("今日公開済み → 実行しない（作業中より先）", first("2026-12-28", themes, ["a"], "作業中").startswith("WHISKY_SKIP 今日すでに"))
+    check("紅茶の日次が作業中 → WHISKY_WAIT", first("2026-12-28", themes, [], "作業中").startswith("WHISKY_WAIT"))
+    lines = w.decide("2026-12-28", themes, [], None)
     check("開始日 → 先頭の題材", lines[0] == "WHISKY_RUN 贈る題材", lines)
-    check("期限までの日数が出る", any("あと13日" in x for x in lines), lines)
+    check("期限までの日数が出る", any("あと20日" in x for x in lines), lines)
     check("期限当日は書ける", first("2027-01-17", themes, [], None) == "WHISKY_RUN 贈る題材")
     lines = w.decide("2027-01-18", themes, [], None)
     check("期限を過ぎた題材は飛ばす", lines[0] == "WHISKY_RUN 種類の題材" and any("2027-01-17 を過ぎた" in x for x in lines), lines)
-    check("--skip-products は商品3点必須だけを飛ばす", first("2027-01-04", themes, [], None, True) == "WHISKY_RUN 種類の題材")
+    check("--skip-products は商品3点必須だけを飛ばす", first("2026-12-28", themes, [], None, True) == "WHISKY_RUN 種類の題材")
     check("書ける題材が無い → 実行しない", first("2027-01-18", themes[:1], [], None).startswith("WHISKY_SKIP 今日書ける題材が無い"))
 
 
@@ -125,14 +125,14 @@ def test_cli(tmp):
     posts, sessions, logs = (os.path.join(tmp, x) for x in ("posts", "cli_s", "cli_t"))
     ideas = write(os.path.join(tmp, "cli-ideas.md"), IDEAS)
     article = "---\ntitle: x\ndate: %s\nstatus: %s\ndrink: whisky\n---\n本文\n"
-    write(os.path.join(posts, "theme-gift.md"), article % ("2027-01-04", "draft"))
+    write(os.path.join(posts, "theme-gift.md"), article % ("2026-12-28", "draft"))
 
     def run(*args):
         r = subprocess.run([sys.executable, SCRIPT] + list(args) + ["--ideas-file", ideas, "--posts-dir", posts],
                            capture_output=True, text=True, encoding="utf-8", timeout=30)
         return r.returncode, r.stdout
 
-    start = ("start", "--today", "2027-01-04", "--sessions-dir", sessions, "--transcripts-dir", logs)
+    start = ("start", "--today", "2026-12-28", "--sessions-dir", sessions, "--transcripts-dir", logs)
     check("CLI: 開始日 → 実行する", run(*start)[1].startswith("WHISKY_RUN 贈る題材"))
     transcript(logs, "sid", scheduled("daily-routine"), 0)
     session(sessions, "sid", os.getpid(), "busy")
@@ -141,7 +141,7 @@ def test_cli(tmp):
     check("CLI: 日次が落ちた → 実行する", run(*start)[1].startswith("WHISKY_RUN"))
     code, out = run("done", "theme-gift")
     check("done: 下書きには印を付けない", code == 1 and open(ideas, encoding="utf-8").read() == IDEAS, out)
-    write(os.path.join(posts, "theme-gift.md"), article % ("2027-01-04", "published"))
+    write(os.path.join(posts, "theme-gift.md"), article % ("2026-12-28", "published"))
     check("CLI: 今日公開済み → 実行しない", run(*start)[1].startswith("WHISKY_SKIP 今日すでに"))
     code, out = run("done", "theme-gift")
     text = open(ideas, encoding="utf-8").read()

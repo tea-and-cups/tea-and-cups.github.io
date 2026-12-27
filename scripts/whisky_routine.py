@@ -52,7 +52,7 @@ DRAFTS_DIR = os.path.join(ROOT, "output", "articles")
 TASK_NAME = "whisky-routine"
 DAILY_TASK_NAME = "daily-routine"
 DRINK = "whisky"
-START_DATE = "2027-01-04"
+START_DATE = "2026-12-28"
 TOTAL = 12
 
 QUIET_MINUTES = 10
