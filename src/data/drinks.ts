@@ -77,7 +77,7 @@ export const DRINKS = [
     video: null,
     cardText: '種類、割り方、グラス',
     lead: 'ラベルの言葉がわかると、棚の前で迷わなくなる。種類と、割り方と、グラスの選び方をまとめています。',
-    ctaLabel: 'はじめての一本を選ぶ',
+    ctaLabel: 'はじめての方はこちら',
     pageTitle: 'ウイスキーの選び方｜種類・割り方・グラス',
     pageDescription: 'ウイスキーをはじめる人のための入口です。種類と産地、飲み方・割り方、グラスと道具の記事をまとめました。お酒は20歳になってから。',
     entry: ['whisky-malt-grain-blended-chigai', 'whisky-warikata-wariai-meyasu', 'whisky-glass-katachi-erabikata'],
