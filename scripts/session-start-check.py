@@ -30,6 +30,10 @@ check-image-gen-needed-today.py）をAIが順に手動実行する運用だっ�
     （正常で伝えることが無いものを毎セッション表示しないため）。
   - 冒頭・末尾に固定文を印字する（AIの文脈に投入され、二重実行防止の指示として機能する）。
 
+  - ウイスキーの予約実行（whisky-routine）のセッションでは、子スクリプトを1本も実行せず、
+    WHISKY_HEADER だけを出す（紅茶の題材・先行ピン・投稿の催促を見せないため・D-0364）。
+    どの予約実行かは whisky_routine.py の session_task_name() で判定し、分からないときは従来どおり動く。
+
 このスクリプト自体は既存4本のロジックを一切変更しない。呼び出し位置を移すのみ。
 
 使い方:
@@ -41,6 +45,12 @@ import os
 import subprocess
 import sys
 import threading
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import whisky_routine
+except Exception:  # 判定の部品が壊れても、開始時チェックは従来どおり動かす
+    whisky_routine = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS_DIR = os.path.join(ROOT, "site", "scripts")
@@ -105,6 +115,13 @@ HEADER = (
 
 FOOTER = "=== セッション開始時チェック ここまで ==="
 
+# ウイスキーの予約実行のセッションに出す全文（D-0364）
+WHISKY_HEADER = (
+    "=== ウイスキーの予約実行（whisky-routine） ===\n"
+    "rules/whisky-routine.md の手順だけを行う。紅茶の日次の開始時チェックは実行していない"
+    "（紅茶の題材・ピン・投稿・週次と月次は、このセッションでは扱わない）。"
+)
+
 
 def build_argv(script_name, args=None):
     """起動コマンドを組み立てる。対応するのは .py のみ（D-0138）。
@@ -127,8 +144,8 @@ def build_argv(script_name, args=None):
     return [sys.executable, script_path] + list(args or [])
 
 
-def read_hook_session_id():
-    """フック入力JSONから session_id を取り出して環境変数へ置く（D-0235）。
+def read_hook_payload():
+    """フック入力JSONを返し、session_id を環境変数へ置く（D-0235）。読めなければ空の辞書。
 
     子スクリプト（production-run.py open）がこのセッションのrunを特定するために使う。
     公式ドキュメント上 CLAUDE_CODE_SESSION_ID という環境変数は保証されていないため、
@@ -140,9 +157,9 @@ def read_hook_session_id():
     """
     try:
         if sys.stdin is None or sys.stdin.closed or sys.stdin.isatty():
-            return
+            return {}
     except Exception:
-        return
+        return {}
 
     box = {}
 
@@ -157,14 +174,17 @@ def read_hook_session_id():
     thread.join(2.0)
     raw = box.get("raw")
     if not raw:
-        return
+        return {}
     try:
         payload = json.loads(raw.decode("utf-8", "replace"))
     except Exception:
-        return
-    session_id = payload.get("session_id") if isinstance(payload, dict) else None
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    session_id = payload.get("session_id")
     if isinstance(session_id, str) and session_id:
         os.environ["CLAUDE_HOOK_SESSION_ID"] = session_id
+    return payload
 
 
 def run_child(script_name, ok_codes, args=None):
@@ -209,7 +229,11 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
 
     # 子スクリプトを起動する前に読む（起動後は標準入力を子へ渡さないため）。
-    read_hook_session_id()
+    payload = read_hook_payload()
+
+    if whisky_routine and whisky_routine.session_task_name(payload) == whisky_routine.TASK_NAME:
+        print(WHISKY_HEADER)
+        sys.exit(0)
 
     print(HEADER)
     print("")

@@ -89,7 +89,8 @@ publish-article.py --prepare-revise。D-0268）がマーカーを作る。
       (a) docs/tasks.md「## 今日」節の date マーカーが今日（日本時間）で、その節に
           [新規記事執筆]・[改修]・[改修+画像] のいずれかを含む完了行（- [x]）がある
       (b) reports/ に今日の日次レポート（YYYY-MM-DD.md・YYYY-MM-DD-N.md。weekly・monthly は除く）がある
-      (c) site の git log に、今日（日本時間）のコミットで src/content/posts/ を変更したものがある
+      (c) site の git log に、今日（日本時間）のコミットで src/content/posts/ の紅茶の記事を変更したものがある
+          （紅茶以外の飲みものの記事だけのコミットは数えない・D-0364）
       (b)(c) を足したのは、rotate-today-tasks.py が「今日」節を掃除すると (a) が働かなくなるため
       （今日節の見出しは残るようにしたが、完了行は日付が変わると消える）。
       (a) で完了行に限るのは、
@@ -101,6 +102,12 @@ publish-article.py --prepare-revise。D-0268）がマーカーを作る。
 (1) を満たさない日（改善・修正だけの日）は子プロセスを起動せず、何も出さない。
 stop_hook_active が true のときは止めない（無限ループを避けるため）。(1)(2) を満たして
 いれば【警告】1行を {"systemMessage": ...} のJSON1本としてstdoutへ出し、同じ行をstderrへも出す。
+
+■ ウイスキーの予約実行（whisky-routine）のセッション（D-0364）
+どの予約実行かは whisky_routine.py の session_task_name() で判定する。このセッションでは、先行ピンの
+未完了を求めず、ガバナンス警告のうち紅茶の日次の項目（TEA_ONLY_WARNINGS を含む行）を外す。
+ほかの検知（未commit・同期・教訓・status.md の記事本数など）は同じ。判定できないときは従来どおり動く。
+ウイスキーのレポート（reports/whisky-YYYY-MM-DD.md）は (b) の名前の形に当たらないため数えない。
 
 ■ 所要時間の記録（D-0136）
 4つの子プロセス（governance判定・トークン集計・索引生成・Googleドライブ同期）それぞれの
@@ -146,6 +153,13 @@ import sys
 import time
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+try:
+    import drinks_lib
+    import whisky_routine
+except Exception:  # 部品が壊れても、フックは従来どおり動かす
+    drinks_lib = whisky_routine = None
+
 GOVERNANCE_SCRIPT = os.path.join(SCRIPT_DIR, "check-doc-governance.py")
 SCRIPT_INDEX_SCRIPT = os.path.join(SCRIPT_DIR, "generate-script-index.py")
 GDRIVE_SYNC_SCRIPT = os.path.join(SCRIPT_DIR, "sync-to-gdrive.py")
@@ -164,6 +178,8 @@ REPORTS_DIR = os.path.join(PROJECT_ROOT, "reports")
 DAILY_TASK_TAGS = ("[新規記事執筆]", "[改修]", "[改修+画像]")
 ADVANCE_PIN_OPEN_MARKERS = ("ADVANCE_PIN_NEXT", "ADVANCE_PIN_INCOMPLETE")
 ADVANCE_PIN_RULE_SECTION = "rules/image-generation-flow.md 1-4節"
+# ウイスキーの予約実行のセッションで外すガバナンス警告（紅茶の日次の作業を求めるもの・D-0364）
+TEA_ONLY_WARNINGS = ("docs/tasks.md", "docs/ideas.md", "product-links")
 # 判定に使う「今日」（YYYY-MM-DD）。None のときは日本時間の今日。検証で差し替える。
 ADVANCE_PIN_TODAY = None
 
@@ -412,6 +428,13 @@ def build_governance_reason(returncode, stdout):
     return NO_RESUMMARY_PREFIX + governance_message
 
 
+def drop_tea_warnings(stdout):
+    """ガバナンスの出力から、紅茶の日次の作業を求める【警告】の行を外す（D-0364）。"""
+    return "\n".join(
+        line for line in stdout.splitlines()
+        if not (line.startswith("【警告】") and any(word in line for word in TEA_ONLY_WARNINGS)))
+
+
 def build_token_reason(token_output):
     """トークン追記のreason文字列を組み立てる（D-0096でgovernance・未commit検知と
     同じNO_RESUMMARY_PREFIX参照に統一）。"""
@@ -522,7 +545,8 @@ def _report_exists_on(reports_dir, date_text):
 
 
 def _post_commit_on(site_root, date_text):
-    """(c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ を変更したものがある。
+    """(c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ の紅茶の記事を変更したものがある。
+    紅茶以外の飲みものの記事だけを変更したコミットは数えない（D-0364。飲みものが分からない記事は紅茶とみなす）。
     git が使えない・失敗した場合は False。
     """
     try:
@@ -532,13 +556,30 @@ def _post_commit_on(site_root, date_text):
             ["git", "-C", site_root, "log",
              "--since=%s 00:00:00 +0900" % day.isoformat(),
              "--until=%s 00:00:00 +0900" % next_day.isoformat(),
-             "--format=%H", "--", "src/content/posts/"],
+             "--format=commit %H", "--name-only", "--", "src/content/posts/"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
         )
     except Exception as exc:
         print("警告: 日次の実施判定（git log）に失敗しました: %s" % exc, file=sys.stderr)
         return False
-    return result.returncode == 0 and bool(result.stdout.strip())
+    if result.returncode != 0:
+        return False
+    commits = [block.split("\n")[1:] for block in ("\n" + result.stdout).split("\ncommit ")[1:]]
+    for lines in commits:
+        paths = [line.strip() for line in lines if line.strip()]
+        # ファイル名の出ないコミット（取り込み）は、従来どおり数える
+        if not paths or any(_is_tea_post(site_root, path) for path in paths):
+            return True
+    return False
+
+
+def _is_tea_post(site_root, relpath):
+    """紅茶（既定の飲みもの）の記事か。ファイルが無い・設定を読めないときは True（従来どおり数える）。"""
+    try:
+        front = drinks_lib.read_front(os.path.join(site_root, relpath))
+        return front is None or drinks_lib.drink_slug(front) == drinks_lib.load_drinks()["default"]
+    except Exception:
+        return True
 
 
 def daily_done_on(tasks_path, date_text, reports_dir=None, site_root=None):
@@ -546,7 +587,7 @@ def daily_done_on(tasks_path, date_text, reports_dir=None, site_root=None):
       (a) docs/tasks.md「## 今日」節の date マーカーが date_text で、その節に DAILY_TASK_TAGS の
           いずれかを含む完了行（- [x]）がある
       (b) reports/ に date_text の日次レポートがある
-      (c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ を変更したものがある
+      (c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ の紅茶の記事を変更したものがある
     (a) は「## 今日」節が rotate-today-tasks.py の掃除で消えると働かないため、(b)(c) で補う。
     読めない・どれも成り立たない場合は False（＝止めない側に倒す）。
     reports_dir・site_root は省略時にモジュール定数 REPORTS_DIR・SITE_ROOT を呼び出し時に読む。
@@ -685,9 +726,11 @@ def main():
     child_env = dict(os.environ)
     child_env["PYTHONIOENCODING"] = "utf-8"
 
+    is_whisky = bool(whisky_routine) and whisky_routine.session_task_name(payload) == whisky_routine.TASK_NAME
+
     if payload.get("stop_hook_active"):
         # 止めない（無限ループを避ける）。先行ピンが未完了のときだけ【警告】を1行出す（D-0275）。
-        open_line = advance_pin_open_line(child_env)
+        open_line = None if is_whisky else advance_pin_open_line(child_env)
         if open_line:
             warning = build_advance_pin_warning(open_line)
             print(warning, file=sys.stderr)
@@ -704,7 +747,12 @@ def main():
         write_timing_log()
         sys.exit(0)
 
-    reason_parts.append(build_governance_reason(result.returncode, result.stdout))
+    returncode, governance_out = result.returncode, result.stdout
+    if is_whisky and "【警告】" in governance_out:
+        governance_out = drop_tea_warnings(governance_out)
+        if "【警告】" not in governance_out:
+            returncode = 0
+    reason_parts.append(build_governance_reason(returncode, governance_out))
 
     last_assistant_message = payload.get("last_assistant_message") or ""
     # 判定ロジック本体は has_summary_heading_in() に切り出し、
@@ -745,7 +793,8 @@ def main():
     reason_parts.append(build_lesson_reason(lesson_result, lesson_exc))
 
     # 先行ピンの未完了（D-0275）。日次を実施した日だけ子プロセスを起動する。
-    reason_parts.append(build_advance_pin_reason(advance_pin_open_line(child_env)))
+    # ウイスキーの予約実行には求めない（D-0364）。
+    reason_parts.append(build_advance_pin_reason(None if is_whisky else advance_pin_open_line(child_env)))
 
     # 索引生成・同期は block() より前に実行する（D-0142）。同期の失敗をreasonへ
     # 合流させるため、block()を呼ぶ時点で同期結果が確定している必要がある。

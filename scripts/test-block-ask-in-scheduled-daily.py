@@ -27,6 +27,17 @@ DAILY_FIRST = {
     "message": {"role": "user", "content": '<scheduled-task name="daily-routine" file="C:\\x\\SKILL.md">\n今日の記事書いてください。'},
 }
 
+WHISKY_FIRST = {
+    "type": "user",
+    "origin": {"kind": "task-notification", "subkind": "scheduled-trigger"},
+    "message": {"role": "user", "content": '<scheduled-task name="whisky-routine" file="C:\\x\\SKILL.md">\nrules/whisky-routine.md の手順に従って実行する。'},
+}
+OTHER_TASK_FIRST = {
+    "type": "user",
+    "origin": {"kind": "task-notification", "subkind": "scheduled-trigger"},
+    "message": {"role": "user", "content": '<scheduled-task name="other-task" file="C:\\x\\SKILL.md">\n確かめる。'},
+}
+
 
 def user(text, **extra):
     d = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
@@ -98,6 +109,14 @@ def main():
              case(tmp, "c4", [DAILY_FIRST, STOP_FEEDBACK, PEER, OWNER, tool_result()], ASK)),
             ("日次・Stop hook feedback・task-notification・他セッションだけ → 拒否", "deny", None,
              case(tmp, "c5", [DAILY_FIRST, STOP_FEEDBACK, TASK_NOTIFICATION, PEER, tool_result()], ASK)),
+            ("ウイスキーの予約実行・AskUserQuestion → 拒否（ウイスキーの理由文）", "deny", "rules/whisky-routine.md",
+             case(tmp, "k1", [WHISKY_FIRST, assistant(), tool_result(), STOP_FEEDBACK], ASK)),
+            ("ウイスキーの予約実行・wrap_up ask あり → 拒否（ask を外して）", "deny", "ask を外して",
+             case(tmp, "k2", [WHISKY_FIRST, assistant(), tool_result()], WRAP_ASK)),
+            ("ウイスキーの予約実行・途中でオーナー手入力あり → 許可", "allow", None,
+             case(tmp, "k3", [WHISKY_FIRST, OWNER, tool_result()], ASK)),
+            ("ほかの予約実行 → 許可（対象外）", "allow", None,
+             case(tmp, "k4", [OTHER_TASK_FIRST], ASK)),
             ("最初の発言が pasted_content の【実行環境】（窓口指示）・wrap_up ask あり → 拒否", "deny", "ask を外して",
              case(tmp, "c6", [user('  <pasted_content id="4417">\n【実行環境】新セッション', origin={"kind": "human"})], WRAP_ASK)),
             ("最初の発言が「週次しよう」→ 拒否（週次・月次）", "deny", WEEKLY_MARK,
