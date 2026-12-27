@@ -95,8 +95,8 @@ main{min-height:55vh}.breadcrumb{padding-top:clamp(2rem,5vw,4rem);padding-bottom
 .hero-note{margin:.35rem 0 0;text-align:right;font-size:.7rem;line-height:1.4;color:var(--color-muted)}
 .standard-article-page .hero-figure{margin-bottom:clamp(1.9rem,3.5vw,3rem)}
 @media(max-width:767px){.standard-article-page .hero-figure{margin-bottom:1.65rem}}
-/* お酒の記事の hero は、スマホでも左右を切らずに全体を出す（焼き込んだ見出しが欠けないように・D-0363） */
-@media(max-width:767px){.article-header .hero-figure--whole .hero-image{aspect-ratio:1400/735;width:calc(100% + 40px);max-width:none;margin-inline:-20px}}
+/* 記事の hero は、スマホでも左右を切らずに全体を出す（焼き込んだ見出しが欠けないように・D-0363・D-0366） */
+@media(max-width:767px){.article-header .hero-figure .hero-image{aspect-ratio:1400/735;width:calc(100% + 40px);max-width:none;margin-inline:-20px}}
 
 @media(max-width:767px){
   .standard-article-page .article-title-detail{display:block;margin-top:.25rem;font-size:.72em;line-height:1.65}
