@@ -22,7 +22,8 @@ Stopフックのcommandから、hook入力JSON（stdin）を受け取って呼�
 stop_hook_active が true の場合（=このフック自身が直前に継続を強制した
 2回目以降のStop発火）は無条件で停止を許可し、無限ループを避ける。この判定は
 governance判定・トークン追記判定のどちらよりも前に行う（先行ピンが未完了のときだけ、
-止めずに【警告】を1行出す・D-0275）。
+止めずに【警告】を1行出す・D-0275）。例外は記事なしの検査だけで、合計の回数に上限を付けて
+2回目以降も止める（D-0375。下の「記事なしで終わる紅茶の日次」参照）。
 
 check-doc-governance.py は【警告】が1件でもあれば終了コード1、
 それ以外（【通知】のみ・異常なし・初回実行）は終了コード0を返す
@@ -56,8 +57,8 @@ JSONパースを壊すリスクがあることが判明したため、検知結�
 
 ■ stdout出力の規律（D-0082）
 このスクリプトがstdoutへ書き出してよいのは block() による1本のJSONのみとする
-（例外は stop_hook_active が true のときの先行ピンの【警告】で、これも systemMessage の
-JSON1本とし、block() とは同時に出さない・D-0275）。
+（例外は stop_hook_active が true のときの先行ピンの【警告】で、systemMessage として出す・D-0275。
+記事なしの検査も同時に止めるときは、block() の JSON に systemMessage を足して1本にする・D-0375）。
 平文をstdoutへ出してはならない（人間向けの警告・エラーはすべてstderrへ出す）。
 子プロセスの出力は subprocess.run(capture_output=True) で捕捉しており、
 このスクリプトのstdoutへは素通ししない。
@@ -119,8 +120,12 @@ stop_hook_active が true のときは止めない（無限ループを避ける
   (4) 候補が1件も残っておらず、今日の日付の保留が1件以上ある
 保留は、data/webfetch-log.md の今日の行にある URL を持つものだけを数える（--manual の保留は数えない）。
 候補の数え方と保留の読み方は rotate-today-tasks.py の topic_state・count_holds_on が正本。
-git が使えないときは止めない。止めるのは1ターンに1回で、そのターンの2回目の終了は通す
-（stop_hook_active はターンごとに戻るため、返事待ちで終わった後の次のターンでは、また検査する）。
+git が使えないときは止めない。
+止める回数（D-0375）: 新しいターンの最初の終了は、それまでの回数に関係なく止める。同じターンの2回目以降
+（stop_hook_active が true）は、このセッションでこの検査が止めた回数の合計が ARTICLE_BLOCK_MAX 回に
+達するまで止め、達したら通す。回数は会話記録に残る差し戻し文（ARTICLE_STOP_MARKER を含むもの）を数える。
+会話記録が読めない・差し戻し文が（ほかの検査の分も含めて）1つも見つからないときは、数えられないとみなして
+通す（終われなくなるのを防ぐ）。
 
 ■ 所要時間の記録（D-0136）
 4つの子プロセス（governance判定・トークン集計・索引生成・Googleドライブ同期）それぞれの
@@ -151,7 +156,7 @@ data/stop-hook-timing.tsv の列構成（D-0136）は一切変更しない。
 先行ピンの未完了（D-0275）・記事なし（D-0369）が同時に成立しても、block()の
 呼び出しは1回のみ・出力されるJSONも1つのみとし、reasonに全項目をまとめて含める。
 継続強制の回数制御は既存の stop_hook_active 方式（1回だけ強制・2回目以降は無条件で
-終了を許可）をそのまま使い、新しい制御方式は作らない。
+終了を許可）をそのまま使う。記事なしの検査だけは、2回目以降も合計の上限まで止める（D-0375）。
 
 使い方:
   python site/scripts/stop-hook-check.py < hook入力JSON
@@ -197,6 +202,9 @@ TEA_ONLY_WARNINGS = ("docs/tasks.md", "docs/ideas.md", "product-links")
 ADVANCE_PIN_TODAY = None
 
 # 記事なしで終わる紅茶の日次による継続の強制（D-0369・D-0374）。「今日」は ADVANCE_PIN_TODAY と共通。
+ARTICLE_BLOCK_MAX = 3  # 同じターンの2回目以降も止めるのは、止めた回数の合計がこの数に達するまで（D-0375）
+ARTICLE_STOP_MARKER = "の紅茶の新規記事の公開コミットがありません"  # 差し戻し文を会話記録で見分ける文字列
+STOP_FEEDBACK_PREFIX = "Stop hook feedback"
 ARTICLE_HOLD_MIN = 3  # 見送るまでに試す題材の数
 ARTICLE_PAGES_MAX = 5  # 1題材で読むページの目安（文面だけ。機械では止めない）
 IDEAS_MD = os.path.join(PROJECT_ROOT, "docs", "ideas.md")
@@ -395,8 +403,11 @@ def write_timing_log():
         )
 
 
-def block(reason):
-    print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+def block(reason, system_message=None):
+    payload = {"decision": "block", "reason": reason}
+    if system_message:
+        payload["systemMessage"] = system_message
+    print(json.dumps(payload, ensure_ascii=False))
 
 
 def has_summary_heading_in(message):
@@ -782,6 +793,34 @@ def article_missing_on(payload, date_text):
         return None
 
 
+def article_block_count(payload):
+    """このセッションで、記事なしの検査が終了を止めた回数を会話記録から数える（D-0375）。
+    数えるのは、Stopフックの差し戻し（isMeta の発言）のうち ARTICLE_STOP_MARKER を含むものだけ。
+    読めないとき・差し戻し文が1つも無いときは None（2回目以降の終了なら必ず1つはあるため、数えられていない）。
+    """
+    found, feedbacks = set(), 0
+    try:
+        with open(payload.get("transcript_path") or "", encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f):
+                if STOP_FEEDBACK_PREFIX not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get("type") != "user" or not entry.get("isMeta"):
+                    continue
+                text = whisky_routine._message_text(entry)
+                if text.startswith(STOP_FEEDBACK_PREFIX):
+                    feedbacks += 1
+                    if ARTICLE_STOP_MARKER in text:
+                        found.add(entry.get("uuid") or number)
+    except Exception as exc:
+        print("警告: 終了を止めた回数を数えられませんでした: %s" % exc, file=sys.stderr)
+        return None
+    return len(found) if feedbacks else None
+
+
 def build_article_reason(date_text, holds, left):
     """記事なしで終わろうとしていることをreason文字列へ組み立てる（D-0369・D-0374）。"""
     if left:
@@ -792,7 +831,7 @@ def build_article_reason(date_text, holds, left):
                      "書けなければ次のコマンドで保留にする\n")
     return (
         NO_RESUMMARY_PREFIX
-        + "【警告】紅茶の予約実行ですが、今日（%s）の紅茶の新規記事の公開コミットがありません"
+        + "【警告】紅茶の予約実行ですが、今日（%s）%s"
         "（今日の題材が [改修] の行なら、その改修の公開でも通ります。CTR改修だけの日は通りません）。"
         "今日の保留 %d件・残りの候補 %d件。\n"
         "取るべき行動:\n"
@@ -802,7 +841,7 @@ def build_article_reason(date_text, holds, left):
         "python site/scripts/rotate-today-tasks.py --hold <slugかM番号> --until <再開日> --url <今日読んだURL> --reason \"足りない点を1行\"\n"
         "3. 見送りの理由は、その題材の行にだけ書く。docs/status.md やレポートに、全体の決まりとして書かない\n"
         "審査などの返事待ちで止まった場合は、待って公開まで進める。"
-        % (date_text, holds, left, ARTICLE_PAGES_MAX, next_step)
+        % (date_text, ARTICLE_STOP_MARKER, holds, left, ARTICLE_PAGES_MAX, next_step)
     )
 
 
@@ -867,11 +906,18 @@ def main():
     is_whisky = bool(whisky_routine) and whisky_routine.session_task_name(payload) == whisky_routine.TASK_NAME
 
     if payload.get("stop_hook_active"):
-        # 止めない（無限ループを避ける）。先行ピンが未完了のときだけ【警告】を1行出す（D-0275）。
+        # 記事なしの検査以外は止めない（無限ループを避ける）。先行ピンが未完了なら【警告】を1行出す（D-0275）。
         open_line = None if is_whisky else advance_pin_open_line(child_env)
-        if open_line:
-            warning = build_advance_pin_warning(open_line)
+        warning = build_advance_pin_warning(open_line) if open_line else None
+        if warning:
             print(warning, file=sys.stderr)
+        # 記事なしのときだけ、止めた回数の合計が上限に達するまで止める。数えられないときは通す（D-0375）。
+        today = advance_pin_today()
+        missing = article_missing_on(payload, today)
+        count = article_block_count(payload) if missing else None
+        if count is not None and count < ARTICLE_BLOCK_MAX:
+            block(build_article_reason(today, *missing), warning)
+        elif warning:
             print(json.dumps({"systemMessage": warning}, ensure_ascii=False))
         sys.exit(0)
 

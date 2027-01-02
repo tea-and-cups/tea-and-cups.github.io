@@ -279,8 +279,9 @@ def group_topics(rot, pub, tmp):
     new = "- [ ] [M-%d] [新規記事執筆] 題材（new-%d・how-to）\n"
     ctr = "- [ ] [M-9] [CTR改修] title の変更（pub-slug・how-to）\n"
     out = run(ctr + "".join(new % (i, i) for i in (1, 2, 3, 4)), idea("a", "通年"))
-    check("今月節が4行 → 合計3件・CTR改修は出ない", monthly_line(out).startswith("MONTHLY_NEXT: - [ ] [M-1]")
-          and len([l for l in out if l.startswith("TOPIC_NEXT")]) == 2 and not any("CTR改修" in l for l in out), repr(out))
+    check("今月節が4行 → 合計3件・CTR改修は題材に出ず CTR_NEXT の1行だけに出る", monthly_line(out).startswith("MONTHLY_NEXT: - [ ] [M-1]")
+          and len([l for l in out if l.startswith("TOPIC_NEXT")]) == 2
+          and [l.split(":")[0] for l in out if "CTR改修" in l] == ["CTR_NEXT"], repr(out))
     stock = (idea("old", "通年", "2031-04-01") + idea("newer", "通年", "2031-05-09") + idea("far", "山2031-07-06")
              + idea("edge", "山2031-07-05", cat="seasons") + idea("near", "山2031-06-07", cat="seasons")
              + idea("soon", "山2031-06-06", cat="seasons") + idea("later", "2031-05-11から") + idea("start", "2031-05-10から", "2031-05-08"))
@@ -387,6 +388,92 @@ def group_topics(rot, pub, tmp):
     check("governance: 印の slug が公開済みの行と、印が無く slug を含む行は警告する", len(gov.check_ideas_unchecked_published_slugs()) == 2)
 
 
+def group_ctr(rot, pub, tmp):
+    print("--- 3-4. CTR改修の枠・自動の完了・使用済みの整理（D-0375）---")
+    repo = os.path.join(tmp, "ctr-repo")
+    posts = os.path.join(repo, "src", "content", "posts")
+    os.makedirs(posts)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    post = '---\r\ntitle: "%s"\r\ndescription: d\r\n---\r\n%s\r\n'
+
+    def commit(when, **texts):
+        for slug, text in texts.items():
+            write(os.path.join(posts, slug + ".md"), text)
+        subprocess.run(["git", "-C", repo, "add", "-A"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "x"],
+                       check=True, capture_output=True, env=dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when))
+
+    queue, exps = os.path.join(tmp, "queue.tsv"), os.path.join(tmp, "exps.tsv")
+    write(queue, "M番号\t採用日\t監査パス\tQ番号\tタグ\tslug\t対象指標\t基準値\n"
+          + "".join("M-%d\t2031-05-01\tx\tQ-1\t%s\t%s\tgsc-ctr-28d\t-\n" % (i, tag, s) for i, (tag, s) in
+                    enumerate((("CTR改修", "a"), ("CTR改修", "b"), ("CTR改修", "c"), ("改修", "body")), 1)))
+    ex = load("experiments.py")
+
+    def experiments(*rows):
+        write(exps, "\t".join(ex.COLUMNS) + "\n" + "".join("\t".join(
+            dict(dict.fromkeys(ex.COLUMNS, ""), 実験ID="EX-%04d" % i, 状態=state, 種別="ルール", 対象="search-ctr",
+                 範囲="slug=" + slug)[c] for c in ex.COLUMNS) + "\n" for i, (state, slug) in enumerate(rows, 1)))
+
+    row = "- [ ] [M-%d] [CTR改修] %stitle を直す（%s・how-to）"
+
+    def next_slug(date, *rows):
+        lines = ("# tasks.md\n\n## 今月\n<!-- month: 2031-05 -->\n%s\n\n## バックログ\n" % "\n".join(rows)).split("\n")
+        out = rot.ctr_next_lines(lines, date, repo, queue, exps)
+        return [rot.ROW_SLUG_RE.findall(l.split("（新規記事の公開後に")[0])[-1] if l.startswith("CTR_NEXT: - [ ]") else l for l in out], out
+
+    commit("2031-05-04 12:00:00 +0900", a=post % ("a", 1), b=post % ("b", 1), c=post % ("c", 1), body=post % ("x", 1), ex=post % ("e", 1))
+    experiments(("実行中", "ex"))
+    rows = [row % (1, "", "a"), row % (2, "", "b"), row % (3, "", "c")]
+    got, out = next_slug("2031-05-05", *rows)
+    check("週の最初 → 上から1行だけ・公開後に追加で行うと書く", got == ["a"] and "新規記事の公開後に、追加で行う・今週1本目" in out[0], repr(out))
+    commit("2031-05-05 00:30:00 +0900", a=post % ("a", 2), body=post % ("台帳が改修だけの記事", 1))
+    check("本文だけの変更・CTR改修でない記事の title の変更は数えない", "今週1本目" in next_slug("2031-05-05", *rows)[1][0])
+    commit("2031-05-06 05:00:00 +0900", a=post % ("a 改", 2))
+    commit("2031-05-06 06:00:00 +0900", a=post % ("a 再改", 2), new=post % ("新規公開", 1))
+    got, out = next_slug("2031-05-07", *rows[1:])
+    check("同じ記事を2回変えても1本・新規公開は数えない", got == ["b"] and "今週2本目" in out[0], repr(out))
+    experiments(("実行中", "ex"), ("実装待ち", "z"))
+    check("実装待ちの実験を足して2本 → 出さない", next_slug("2031-05-07", *rows[1:])[1] == [])
+    experiments(("実行中", "ex"), ("実行中", "b"), ("標準", "c"))
+    check("実施中の実験の対象は飛ばす（終わった実験の対象は出す）", next_slug("2031-05-07", *rows[1:])[0] == ["c"])
+    check("保留中の行は飛ばし、再開日に戻る", [next_slug(d, row % (3, "【保留 2031-05-06→2031-05-08 手動 x】", "c"))[0]
+          for d in ("2031-05-07", "2031-05-08")] == [[], ["c"]])
+    commit("2031-05-11 23:30:00 +0900", ex=post % ("e 改", 1))
+    check("日曜の夜に2本目 → その週は出さず、月曜に戻る", [next_slug(d, rows[2])[0] for d in ("2031-05-11", "2031-05-12")] == [[], ["c"]])
+    check("CTR改修の行が無ければ何も出さない", next_slug("2031-05-12", "- [x] [M-3] [CTR改修] 済み（c・how-to）")[1] == [])
+    for label, kwargs in (("git が使えない", dict(site_dir=tmp)), ("台帳が無い", dict(experiments_path=os.path.join(tmp, "nai.tsv")))):
+        lines = ["## 今月"] + rows
+        out = rot.ctr_next_lines(lines, "2031-05-12", **dict(dict(site_dir=repo, queue_path=queue, experiments_path=exps), **kwargs))
+        check("%s → CTR_NEXT を出さず理由を1行" % label, len(out) == 1 and out[0].startswith("【注意】") and "\n" not in out[0], repr(out))
+
+    # --revise の後の自動の完了
+    tasks = os.path.join(tmp, "t-ctr.md")
+    base = ("# tasks.md\n\n## 今日\n\n## 今月\n- [ ] [M-1] [CTR改修] x（a・how-to）\n- [ ] [M-2] [CTR改修] a に触れた行（b・how-to）\n"
+            "- [ ] [M-3] [改修] 本文（a・how-to）\n- [ ] [M-4] [改修] 本文（c・how-to）\n\n## バックログ\n")
+    for label, slug, before, after, want in (
+            ("title の変更", "a", post % ("t", 1), post % ("u", 2), base.replace("- [ ] [M-1]", "- [x] [M-1]")),
+            ("description の変更", "a", post % ("t", 1), (post % ("t", 1)).replace("description: d", "description: e"), base.replace("- [ ] [M-1]", "- [x] [M-1]")),
+            ("本文だけの変更", "a", post % ("t", 1), post % ("t", 2), base), ("[改修] の行しか無い記事", "c", post % ("t", 1), post % ("u", 1), base)):
+        write(tasks, base)
+        out = pub.complete_ctr_row(slug, before, after, tasks)
+        prefix = "7. " if want != base else "【注意】" if slug == "c" else None
+        check("--revise: %s → %s" % (label, "該当の [CTR改修] の行だけ完了" if want != base else "行は変えない"),
+              rot.read_text(tasks) == want and (out == [] if prefix is None else len(out) == 1 and out[0].startswith(prefix)), repr(out))
+    out = pub.complete_ctr_row("a", post % ("t", 1), post % ("u", 1), os.path.join(tmp, "nai.md"))
+    check("--revise: tasks.md を更新できない → 例外にせず注意を1行", len(out) == 1 and out[0].startswith("【注意】"), repr(out))
+
+    # 使用済み節の整理
+    prune = load("prune-used-ideas.py")
+    old = ["- [x] 日付なし%d | 記事 | 検索 | 記事化済み（s%d） | 補足 | 補足2" % (i, i) for i in range(6)]
+    dated = ["- [x] 日付あり%d | 記事 | 記事化済み（d%d） | 2031-04-%02d" % (i, i, i) for i in range(1, 5)]
+    moved = ["- [x] 新しく移した行 | 記事 | 記事化済み（new） | 2031-03-01"]
+    used = old + dated + moved
+    drop = prune.select_drop_indexes(used, len(old + dated))
+    check("使用済み節: 日付を読めない古い行から落ち、新しく移した行は残る", drop == {0}, repr(drop))
+    drop = prune.select_drop_indexes(dated * 3 + moved, 12)
+    check("使用済み節: 読めない行が無ければ日付の古い行から落ちる", len(drop) == 3 and drop == {0, 4, 8}, repr(drop))
+
+
 def group_type8(tmp):
     print("--- 4. 型8（執筆年月）---")
     fs = load("check-fact-source.py")
@@ -427,6 +514,7 @@ def main():
         group_publish(rot, pub, tmp)
         group_other_drinks(rot, pub, tmp)
         group_topics(rot, pub, tmp)
+        group_ctr(rot, pub, tmp)
         group_type8(tmp)
         show_real(rot)
     finally:

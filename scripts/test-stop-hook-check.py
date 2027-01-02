@@ -762,7 +762,7 @@ def run_daily_signal_cases(module):
 
 
 def run_article_guard_cases(module):
-    """D-0369・D-0374: 紅茶の予約実行が、記事も題材の保留も無く終わろうとしたら止める（1ターンに1回）。
+    """D-0369・D-0374: 紅茶の予約実行が、記事も題材の保留も無く終わろうとしたら止める（同じターンの2回目以降は合計3回まで・D-0375）。
 
     会話記録・site の git・reports/・webfetch-log.md・tasks.md・ideas.md・日付をすべて一時ディレクトリの偽物に
     差し替える。戻り値は (説明, 成否, 補足) のリスト。
@@ -908,8 +908,53 @@ def run_article_guard_cases(module):
         passed("e. 前の日に始まった日次の会話の続き", run(day, session("old", daily_tag, "2031-05-31")))
         passed("e. 会話記録が無い", run(day, os.path.join(workdir, "missing.jsonl")))
 
-        # f
-        passed("f. 2回目の終了（stop_hook_active=true）", run(day, daily, active=True))
+        # f 同じターンの2回目以降は、記事の検査が止めた回数の合計が3回に達するまで止める（D-0375）
+        other_text = "Stop hook feedback:\n【警告】教訓の記録がありません"
+        article_text = json.loads(run(day, daily))["reason"]
+
+        def stopped(name, count, *extra, **first):
+            """この検査が count 回止めた後の会話記録。差し戻しは本物の文面で足す。extra は足す発言。"""
+            path = session(name, first.get("text", daily_tag), first.get("start", day))
+            entries = [dict(type="user", isMeta=True, uuid="u%d" % i,
+                            message=dict(content="Stop hook feedback:\n" + article_text)) for i in range(count)]
+            with open(path, "a", encoding="utf-8") as f:
+                for entry in entries + list(extra):
+                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            return path
+
+        other = dict(type="user", isMeta=True, uuid="o", message=dict(content=other_text))
+        quotes = [dict(type="user", message=dict(content="Stop hook feedback:\n" + article_text)),
+                  dict(type="assistant", message=dict(content=[dict(type="text", text="Stop hook feedback: " + article_text)])),
+                  dict(type="user", message=dict(content=[dict(type="tool_result", content="Stop hook feedback: " + article_text)]))]
+        for count in (1, 2):
+            blocked("f. 2回目以降の終了・止めた合計%d回" % count, run(day, stopped("f%d" % count, count), active=True), *actions)
+        for count in (3, 4):
+            passed("f. 2回目以降の終了・止めた合計%d回" % count, run(day, stopped("f%d" % count, count), active=True))
+        for count in (0, 3, 5):
+            blocked("f. 新しいターンの最初の終了・止めた合計%d回" % count, run(day, stopped("n%d" % count, count)), *actions)
+        blocked("f. 2回目以降・ほかの検査が止めた分と、会話の中の引用は数えない（記事の分は2回）",
+                run(day, stopped("fo", 2, other, other, *quotes), active=True), *actions)
+        blocked("f. 2回目以降・ほかの検査だけが先に止めていた（記事の分は0回）", run(day, stopped("f0", 0, other), active=True), *actions)
+        passed("f. 2回目以降・止めた記録が1つも見つからない（数えられない）", run(day, daily, active=True))
+        saved_count = module.article_block_count
+        module.article_block_count = lambda payload: saved_count(dict(transcript_path=os.path.join(workdir, "missing.jsonl")))
+        passed("f. 2回目以降・会話記録を読めない（数えられない）", run(day, stopped("fx", 1), active=True))
+        module.article_block_count = saved_count
+        for active in (False, True):
+            label = "2回目以降" if active else "最初の終了"
+            passed("f. 記事を公開した日（%s）" % label,
+                   run("2031-06-02", stopped("fp", 1, start="2031-06-02"), active=active))
+            passed("f. 今日の保留3件（%s）" % label,
+                   run(day, stopped("fh", 1), active=active, log_lines=log, ideas_path=ideas("i3.md", *marks)))
+        passed("f. ウイスキーの予約実行（2回目以降）", run(day, stopped("fw", 1, text=whisky_tag), active=True))
+        captured = run(day, stopped("fg", 1), active=True, reports=["# r"], pin=pin_next)
+        blocked("f. 2回目以降・先行ピンも未完了（記事の分だけで止める）", captured, *actions)
+        both = json.loads(captured) if captured else {}
+        results.append(("D-0375 f. その JSON に先行ピンの【警告】を systemMessage で足す（止める理由には入れない）",
+                        "dummy-pin-slug" in both.get("systemMessage", "") and "dummy-pin-slug" not in both.get("reason", ""), ""))
+        captured = run(day, stopped("fg3", 3), active=True, reports=["# r"], pin=pin_next)
+        results.append(("D-0375 f. 合計3回の後は、今までどおり先行ピンの【警告】だけを出す",
+                        list(json.loads(captured or "{}")) == ["systemMessage"], captured[:200]))
 
         # g
         captured = run(day, daily, reports=["# r"], pin=pin_next)

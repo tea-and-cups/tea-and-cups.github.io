@@ -44,7 +44,8 @@ r"""docs/ideas.md の「## ストック」節から記事化済み行を「## �
   「## 使用済み・見送り」節は最新10件のみを保持する（定数上限型）。既存の使用済み
   行 + 新規移動行を結合し、超過分は行が持つ日付（4番目のフィールド）の古い方から
   削除する。行の位置では判定しない（手動退避が先頭へ挿入されるため、位置で判定すると
-  最新行から消えてしまう・D-0203）。日付が読めない行は削除対象にせず残す。
+  最新行から消えてしまう・D-0203）。日付が読めない行は最も古い行として扱い、今回移した行は
+  以前からある行より後に削除する（D-0375）。
 
 使い方:
   python site/scripts/prune-used-ideas.py [--dry-run]
@@ -179,7 +180,7 @@ def used_line_date(line):
     return None
 
 
-def select_drop_indexes(used_lines):
+def select_drop_indexes(used_lines, new_from=None):
     """USED_KEEP を超えた分の削除対象を、行の位置ではなく行が持つ日付で選ぶ。
 
     背景: 従来は先頭側（combined_used[:overflow]）を捨てていたが、手動退避は
@@ -190,17 +191,16 @@ def select_drop_indexes(used_lines):
     sorted() は安定ソートであり、ここでは日付のみをキーにしているため、
     同着行の相対順序＝元の出現順が保たれることでこの要件を満たす。
 
-    日付がパースできない行は削除対象に含めない（残す）。その結果として
-    保持件数が USED_KEEP を超えることは許容する（上限超過は無害だが、
-    判定不能な行を消すとデータが失われるため）。
+    日付がパースできない行は、最も古い行として扱う（D-0375）。残す扱いにしていた間は、
+    そうした古い行が上限の10件を占め、新しく移した行がその場で消えていた。
+    new_from 以降の行（今回移した行）は、以前からある行がすべて消えるまで削除しない。
     """
     overflow = len(used_lines) - USED_KEEP
     if overflow <= 0:
         return set()
-    datable = [(i, used_line_date(l)) for i, l in enumerate(used_lines)]
-    datable = [(i, d) for i, d in datable if d is not None]
-    datable.sort(key=lambda pair: pair[1])
-    return set(i for i, _ in datable[:overflow])
+    new_from = len(used_lines) if new_from is None else new_from
+    order = sorted(range(len(used_lines)), key=lambda i: (i >= new_from, used_line_date(used_lines[i]) or ""))
+    return set(order[:overflow])
 
 
 def split_sections(lines):
@@ -285,7 +285,7 @@ def prune(dry_run=False, ideas_path=None):
 
     new_used_entries = [build_used_line(line, slug) for line, slug in to_move]
     combined_used = existing_used_lines + new_used_entries
-    drop_indexes = select_drop_indexes(combined_used)
+    drop_indexes = select_drop_indexes(combined_used, len(existing_used_lines))
     dropped = [(combined_used[i], used_line_date(combined_used[i])) for i in drop_indexes]
     if drop_indexes:
         combined_used = [

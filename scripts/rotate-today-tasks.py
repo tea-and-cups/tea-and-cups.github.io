@@ -60,6 +60,15 @@ check-image-gen-needed-today.py（D-0078）・check-routine-due.py（D-0087）�
   直近 TOPIC_RECENT_DAYS 日以内に追加した記事の行が無いときは、MONTHLY_NEXT / MONTHLY_NONE の行末に
   「（使える題材n本・補充要）」を添える（researcher の起動条件）。
 
+CTR改修の枠（D-0375）:
+  今月節の未完了の [CTR改修] の行から、上から1行だけを `CTR_NEXT: <行>` で出す。1日1本の枠とは別の追加の作業で、
+  その週（月〜日・日本時間）の実施数と実装待ちの実験（search-ctr）の合計が SEARCH_CTR_WEEK_MAX 本（2本。
+  正本は experiments.py）未満のときだけ出す。保留中の行と、実施中の実験の対象の記事（busy_targets）は飛ばす。
+  実施数は、site/ の git の履歴で title か description が変わった既存記事のうち、data/monthly-queue.tsv の
+  CTR改修か data/experiments.tsv の search-ctr にある slug の数（同じ記事は1本）。数えられないときは
+  CTR_NEXT を出さず、【注意】で理由を1行出す。
+  title か description の変更の判定は title_desc_changes が正本（月次の完了日 codex-gateway.py も使う）。
+
 題材の保留（D-0374。見送りの理由は、この行だけに書く）:
   python site/scripts/rotate-today-tasks.py --hold <slugかM番号> --until YYYY-MM-DD --url <今日読んだURL> --reason "足りない点を1行"
     今月節かネタ帳の未完了の行に【保留 記録日→再開日 url=... 理由】を書き、次の候補を出す。再開日に候補へ戻る。
@@ -98,6 +107,7 @@ import importlib.util
 import io
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -158,6 +168,11 @@ TOPIC_PEAK_LEAD_MAX = 56  # 山の題材を候補にする最も早い日（stra
 TOPIC_REFILL_MIN = 3     # 使える題材がこれ未満なら必ず補充要
 TOPIC_REFILL_SOFT = 7    # これ未満で、直近に追加した記事の行も無ければ補充要
 TOPIC_RECENT_DAYS = 3
+
+# CTR改修の枠（D-0375）
+SITE_DIR = os.path.join(ROOT, "site")
+MONTHLY_QUEUE_LEDGER = os.path.join(ROOT, "data", "monthly-queue.tsv")
+EXPERIMENTS_LEDGER = os.path.join(ROOT, "data", "experiments.tsv")
 
 ARCHIVE_HEADER = (
     "# tasks-archive.md — tasks.md「今日」欄の削除行アーカイブ（自動生成・参照専用）\n"
@@ -646,6 +661,94 @@ def topic_lines(month_lines, ideas_lines, today, quota_required=False, posts_dir
     return out
 
 
+def title_desc(text):
+    """記事の frontmatter の (title, description) を、引用符を外して返す。無い項目は空文字。"""
+    m = FRONT_RE.match(text)
+    front = m.group(1).replace("\r\n", "\n") if m else ""
+    found = [re.search(r"^%s:[ \t]*(.*?)[ \t]*$" % key, front, re.M) for key in ("title", "description")]
+    return tuple(x.group(1).strip("\"'") if x else "" for x in found)
+
+
+def _git(site_dir, *args):
+    proc = subprocess.run(["git", "-C", site_dir] + list(args), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=20)
+    if proc.returncode != 0:
+        raise RuntimeError("git %s: %s" % (args[0], (proc.stderr or "").strip()[:200]))
+    return proc.stdout
+
+
+def title_desc_changes(since, until=None, slug=None, site_dir=None):
+    """既存の記事の title か description が変わったコミットを [(コミットの日, slug), ...] で古い順に返す（D-0375）。
+    since（その日を含む）・until（その日を含む）は YYYY-MM-DD・日本時間。新規公開と、本文だけの変更は含めない。
+    git が使えないときは例外にする。
+    """
+    site_dir = site_dir or SITE_DIR
+    args = ["log", "--reverse", "--diff-filter=M", "-G^(title|description):", "--since=%s 00:00:00 +0900" % since]
+    if until:
+        args.append("--until=%s 23:59:59 +0900" % until)
+    out = _git(site_dir, *args, "--format=commit %H %cs", "--name-only", "--",
+               "src/content/posts/%s" % ("%s.md" % slug if slug else ""))
+    found, sha, day = [], None, None
+    for line in out.split("\n"):
+        if line.startswith("commit "):
+            _word, sha, day = line.split(" ")
+        elif line.endswith(".md"):
+            after, before = (_git(site_dir, "show", "%s:%s" % (rev, line)) for rev in (sha, sha + "~1"))
+            if title_desc(after) != title_desc(before):
+                found.append((day, os.path.splitext(os.path.basename(line))[0]))
+    return found
+
+
+def ctr_week_state(today, site_dir=None, queue_path=None, experiments_path=None):
+    """today を含む週（月〜日）の CTR改修の状態を返す（D-0375）。数えられないときは例外にする。
+    戻り値: dict(done=実施した slug, waiting=実装待ちの実験の slug, busy=実施中・実装待ちの実験の slug,
+    busy_all=全記事が対象の実験があるか, limit=週の上限)。
+    """
+    ex = _load_script("experiments.py")
+    queue = [line.split("\t") for line in read_text(queue_path or MONTHLY_QUEUE_LEDGER).split("\n") if line.strip()]
+    tag, slug = queue[0].index("タグ"), queue[0].index("slug")
+    known = {row[slug] for row in queue[1:] if row[tag] == "CTR改修"}
+    experiments_path = experiments_path or EXPERIMENTS_LEDGER
+    if not os.path.isfile(experiments_path):
+        raise RuntimeError("%s がありません" % os.path.basename(experiments_path))
+    rows = ex.load_ledger(experiments_path)
+    waiting = set()
+    for row in rows:
+        if row["対象"] == ex.SEARCH_CTR:
+            slugs = ex.range_slugs(row["範囲"])
+            known.update(slugs)
+            if row["状態"] == "実装待ち":
+                waiting.update(slugs)
+    busy = ex.busy_targets(rows)
+    prefix = ex.SEARCH_CTR + ":"
+    day = datetime.date.fromisoformat(today)
+    monday = day - datetime.timedelta(days=day.weekday())
+    changes = title_desc_changes(monday.isoformat(), (monday + datetime.timedelta(days=6)).isoformat(), site_dir=site_dir)
+    return {"done": {s for _day, s in changes if s in known}, "waiting": waiting,
+            "busy": {key[len(prefix):] for key in busy if key.startswith(prefix)}, "busy_all": ex.SEARCH_CTR in busy,
+            "limit": ex.SEARCH_CTR_WEEK_MAX}
+
+
+def ctr_next_lines(month_lines, today, site_dir=None, queue_path=None, experiments_path=None):
+    """開始時に出す CTR_NEXT の行（0〜1行）を返す（D-0375）。条件は docstring 参照。例外は出さない。"""
+    section = find_month_section(month_lines) if month_lines else None
+    rows = [l.strip() for l in month_lines[section[0] + 1:section[1]]] if section else []
+    rows = [r for r in rows if r.startswith("- [ ]") and CTR_TAG_RE.match(r) and not is_held(r, today)]
+    if not rows:
+        return []
+    try:
+        state = ctr_week_state(today, site_dir, queue_path, experiments_path)
+    except Exception as e:  # noqa: BLE001
+        return ["【注意】今週の CTR改修の数を数えられないため、CTR_NEXT を出しません: %s" % e]
+    used = len(state["done"] | state["waiting"])
+    if used >= state["limit"] or state["busy_all"]:
+        return []
+    for row in rows:
+        if ROW_SLUG_RE.findall(row)[-1:] and ROW_SLUG_RE.findall(row)[-1] not in state["busy"]:
+            return ["CTR_NEXT: %s（新規記事の公開後に、追加で行う・今週%d本目）" % (row, used + 1)]
+    return []
+
+
 def fetched_urls(date_text, log_path=None):
     """data/webfetch-log.md の date_text の行にある URL の集合を返す。読めなければ空。"""
     found = set()
@@ -661,25 +764,27 @@ def fetched_urls(date_text, log_path=None):
 
 
 def count_holds_on(month_lines, ideas_lines, date_text, log_path=None):
-    """date_text に記録した保留の行の数（D-0374）。その日に WebFetch で読んだ URL がある行だけを数える（手動は数えない）。"""
+    """date_text に記録した保留の行の数（D-0374）。その日に WebFetch で読んだ URL がある行だけを数える
+    （手動と、1日1本の題材でない [CTR改修] の行は数えない）。"""
     fetched = fetched_urls(date_text, log_path)
     section = find_month_section(month_lines) if month_lines else None
     rows = month_lines[section[0] + 1:section[1]] if section else []
-    rows = [r for r in rows if r.strip().startswith("- [ ]")] + [ideas_lines[i] for i in stock_indexes(ideas_lines)]
+    rows = [r for r in rows if r.strip().startswith("- [ ]") and not CTR_TAG_RE.match(r.strip())] + [ideas_lines[i] for i in stock_indexes(ideas_lines)]
     holds = [HOLD_RE.search(r) for r in rows]
     return sum(1 for m in holds if m and m.group(1) == date_text and m.group(3) in fetched)
 
 
-def complete_monthly_slug(lines, slug):
-    """今月節の、行末の「（slug・カテゴリ）」が slug と同じ [新規記事執筆] の未完了行を [x] にする
-    （lines をその場で書き換える。publish-article.py が新規公開の直後に使う・D-0374）。完了にした行数を返す。
+def complete_monthly_slug(lines, slug, tag_re=NEW_ARTICLE_TAG_RE):
+    """今月節の、行末の「（slug・カテゴリ）」が slug と同じ未完了行を [x] にする（lines をその場で書き換える）。
+    対象のタグは tag_re（既定は [新規記事執筆]。CTR改修は CTR_TAG_RE）。publish-article.py が公開の直後に使う
+    （D-0374・D-0375）。完了にした行数を返す。
     """
     section = find_month_section(lines)
     count = 0
     if section:
         for i in range(section[0] + 1, section[1]):
             stripped = lines[i].strip()
-            if (stripped.startswith("- [ ]") and NEW_ARTICLE_TAG_RE.match(stripped)
+            if (stripped.startswith("- [ ]") and tag_re.match(stripped)
                     and ROW_SLUG_RE.findall(stripped)[-1:] == [slug]):
                 lines[i] = lines[i].replace("- [ ]", "- [x]", 1)
                 count += 1
@@ -690,7 +795,7 @@ def find_hold_row(target, month_lines, ideas_lines):
     """--hold の対象の行を探す。戻り値: ("tasks"か"ideas", 行番号)。1行に決まらなければ ValueError。"""
     section = find_month_section(month_lines)
     month = [(i, month_lines[i].strip()) for i in range(section[0] + 1, section[1])] if section else []
-    month = [(i, s) for i, s in month if s.startswith("- [ ]") and not CTR_TAG_RE.match(s)]
+    month = [(i, s) for i, s in month if s.startswith("- [ ]")]
     if re.match(r"^M-\d+$", target):
         hits = [("tasks", i) for i, s in month if target in MONTHLY_ID_RE.findall(s)[:1]]
     else:
@@ -785,7 +890,7 @@ def main():
     if "--hold" in sys.argv:
         sys.exit(run_hold())
 
-    # どの位置で終わっても、最後に MONTHLY_NEXT / MONTHLY_NONE と TOPIC_NEXT を出す。
+    # どの位置で終わっても、最後に MONTHLY_NEXT / MONTHLY_NONE・TOPIC_NEXT・CTR_NEXT を出す。
     # state["lines"] は「最後にファイルへ反映された（dry-runなら反映されるはずの）内容」。
     state = {"lines": None}
     code = 0
@@ -797,6 +902,8 @@ def main():
         ideas_lines = read_text(ideas_path).split("\n") if os.path.isfile(ideas_path) else []
         for line in topic_lines(state["lines"] or [], ideas_lines, get_arg("--date") or jst_today(),
                                 quota_required, get_arg("--posts-dir")):
+            print(line)
+        for line in ctr_next_lines(state["lines"] or [], get_arg("--date") or jst_today()):
             print(line)
     sys.exit(code)
 

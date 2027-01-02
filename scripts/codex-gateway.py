@@ -152,6 +152,7 @@ site/dist の鮮度（週次・月次共通）:
 実際に動いたときだけ、JSONとは別行の告知を標準出力へ出す（D-0204）。
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -2427,12 +2428,25 @@ def _read_queue_ledger(path):
 
 def _queue_done_date(row):
     """作業キューの行の完了日（D5・台帳には書かず導き出す）。新規記事執筆は記事の date（published のとき）、
-    それ以外は site/ の git log で、その記事を採用日以後に初めて変えたコミットの日。無ければ None。"""
+    CTR改修は採用日の翌日以後に title か description が初めて変わったコミットの日（判定は rotate-today-tasks.py の
+    title_desc_changes・D-0375。台帳に採用の時刻は無く、当日を含めると採用前の変更を拾うため翌日から見る）、それ以外は site/ の git log で、その記事を採用日以後に初めて変えたコミットの日。
+    無ければ None。"""
     slug, adopted = row.get("slug") or "", row.get("採用日") or ""
     path = CONTENT_POSTS_DIR / ("%s.md" % slug)
     if row.get("タグ") == "新規記事執筆":
         fm = _read_frontmatter(path)
         return fm.get("date") if fm.get("status") == "published" else None
+    if row.get("タグ") == "CTR改修":
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "rotate_today_tasks", str(SITE_DIR / "scripts" / "rotate-today-tasks.py"))
+            rotate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(rotate)
+            since = (datetime.strptime(adopted, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+            changes = rotate.title_desc_changes(since, slug=slug, site_dir=str(SITE_DIR))
+        except Exception:  # noqa: BLE001
+            return None
+        return changes[0][0] if changes else None
     try:
         proc = subprocess.run(
             ["git", "-C", str(SITE_DIR), "log", "--reverse", "--since=%s 00:00:00" % adopted,

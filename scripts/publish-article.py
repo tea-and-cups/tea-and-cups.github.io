@@ -75,6 +75,8 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
   公開に成功した後、docs/tasks.md「## 今月」の同じ slug の [新規記事執筆] の行を [x] にし、
   prune-used-ideas.py の prune() で docs/ideas.md の行を使用済みへ移す。該当の行が無い・更新に失敗した
   ときは【注意】を1行出すだけで、公開は成功のまま（終了コード0）にする。
+  --revise では、title か description が変わったときだけ、同じ slug の [CTR改修] の行を [x] にする（D-0375。
+  [改修] の行は変えない。該当の行が無い・更新に失敗したときは、同じく【注意】を1行出すだけ）。
 
 【公開時期の確認（W43監査の採用指示・GD-0050。新規公開だけ。--revise は対象外）】
   category が seasons・gift の新規公開で、季節の山の台帳（data/advance-pin-calendar.tsv）の
@@ -414,6 +416,24 @@ def complete_topic(slug, drink, tasks_path=None, ideas_path=None):
     if not done and not moved:
         return ["【注意】今月節にもネタ帳にも %s の行がありません（題材の片付けなし。公開は完了しています）" % slug]
     return ["7. 題材の片付け: 今月節 %s・ネタ帳 %s" % ("完了にした" if done else "該当なし", "ストックから外した" if moved else "該当なし")]
+
+
+def complete_ctr_row(slug, before_text, after_text, tasks_path=None):
+    """改修で title か description が変わったとき、今月節の [CTR改修] の行を完了にする（D-0375）。表示する行のリストを返す。
+    変わっていなければ何もしない。tasks_path は検証用。失敗しても例外を出さない（改修は成功のままにする）。
+    """
+    try:
+        rotate = _load_sibling("rotate-today-tasks.py")
+        if rotate.title_desc(before_text) == rotate.title_desc(after_text):
+            return []
+        tasks_path = tasks_path or rotate.TASKS_MD
+        lines = rotate.read_text(tasks_path).split("\n")
+        if not rotate.complete_monthly_slug(lines, slug, rotate.CTR_TAG_RE):
+            return ["【注意】title か description を変えましたが、今月節に %s の未完了の [CTR改修] の行はありません（改修は完了しています）" % slug]
+        rotate.write_text(tasks_path, "\n".join(lines))
+    except Exception as e:  # noqa: BLE001
+        return ["【注意】[CTR改修] の行を完了にできませんでした（改修は完了しています）: %s" % e]
+    return ["7. 今月節の [CTR改修] の行を完了にした: %s" % slug]
 
 
 def _load_sibling(filename):
@@ -1141,6 +1161,8 @@ def _run_revise(rest_args):
         for line in push_out.splitlines():
             out("   " + line)
 
+    for line in complete_ctr_row(slug, published_text, draft_text):
+        out(line)
     out("=== 再公開完了: %s ===" % slug)
     out("再公開のため prune-used-ideas・post-pins-to-pinterest・post-pins-to-buffer は実行しない")
     return 0

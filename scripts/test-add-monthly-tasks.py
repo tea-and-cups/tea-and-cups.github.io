@@ -406,7 +406,7 @@ def run_growth_ledger_case():
 
 
 DUMMY_QUEUE_DIR = os.path.join(PROJECT_ROOT, "tmp", "test-monthly-queue")
-DUMMY_QUEUE_SLUG = "meissen-blue-onion-daigae-brand"  # 2026-10 に site/ のコミットで更新された実在の記事
+DUMMY_QUEUE_SLUG = "koucha-kihon-no-irekata"  # 2026-11-01 に本文だけ、2026-11-11 に title を変えた実在の記事
 
 
 def run_prev_queue_case():
@@ -417,7 +417,7 @@ def run_prev_queue_case():
     os.makedirs(DUMMY_QUEUE_DIR, exist_ok=True)
     ledger = os.path.join(DUMMY_QUEUE_DIR, "monthly-queue.tsv")
     _write(ledger, "\t".join(gw.MONTHLY_QUEUE_COLUMNS) + "\n"
-           + "M-99\t2026-10-01\tgrowth/outputs/monthly-2026-09/audit.md\tQ-1\tCTR改修\t%s\tgsc-ctr-28d\t-\n"
+           + "M-99\t2026-11-01\tgrowth/outputs/monthly-2026-09/audit.md\tQ-1\tCTR改修\t%s\tgsc-ctr-28d\t-\n"
            % DUMMY_QUEUE_SLUG)
     row = gw._read_queue_ledger(gw.Path(ledger))[0]
     done = gw._queue_done_date(row)
@@ -433,8 +433,10 @@ def run_prev_queue_case():
         return payload, gw.json.dumps(payload), None
 
     gw._run_metrics = fake_metrics
-    results = [("6-a. ダミーの台帳1行の記事の完了日を site/ の git log（採用日 2026-10-01 以後の最初のコミット）から導く",
-                bool(done) and done >= "2026-10-01", "完了日 %s" % done)]
+    results = [("6-a. CTR改修の完了日は、採用後に title か description が変わった最初のコミットの日（本文だけの 2026-11-01 ではない・D-0375）",
+                done == "2026-11-11", "完了日 %s" % done),
+               ("6-a2. CTR改修以外は、採用日以後に記事を初めて変えたコミットの日のまま",
+                gw._queue_done_date(dict(row, **{"タグ": "改修"})) == "2026-11-01", "")]
     if not done:
         return results
     done_dt = gw.datetime.strptime(done, "%Y-%m-%d")
@@ -442,7 +444,7 @@ def run_prev_queue_case():
     text = gw._build_prev_queue_results("2026-10", gw.Path(ledger), today=long_today)
     _write(os.path.join(DUMMY_QUEUE_DIR, "prev-queue-results.md"), text)
     results.append(("6-b. 期間が足りる日（完了日+40日）: 完了日・前後各28日・前後の指標が出る（GSC の呼び出しは2回）",
-                    ("| M-99 | CTR改修 | %s | gsc-ctr-28d | 2026-10-01 | %s |" % (DUMMY_QUEUE_SLUG, done)) in text
+                    ("| M-99 | CTR改修 | %s | gsc-ctr-28d | 2026-11-01 | %s |" % (DUMMY_QUEUE_SLUG, done)) in text
                     and "前後各28日" in text and "表示100・クリック1・CTR 1.0%・順位8.0" in text
                     and "表示120・クリック3・CTR 2.5%・順位7.5" in text and len(calls) == 2,
                     "tmp/test-monthly-queue/prev-queue-results.md"))

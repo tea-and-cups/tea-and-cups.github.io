@@ -106,6 +106,9 @@ def main():
         topic_calls = []  # 題材の片付け（D-0374）は本物の docs/ を書き換えるため、呼ばれたことだけを記録する
         pa.complete_topic = lambda slug, drink: topic_calls.append(slug) or ["  題材の片付け（ダミー）"]
 
+        ctr_calls = []  # [CTR改修] の行の完了（D-0375）も、呼ばれたことだけを記録する
+        pa.complete_ctr_row = lambda slug, before, after: ctr_calls.append((slug, before, after)) or ["  CTR改修の行（ダミー）"]
+
         def reset(draft_text, post_text=None):
             """下書き・公開済み・台帳を作り直し、git の控えを空にする。"""
             for path in (draft, post, ledger):
@@ -184,6 +187,8 @@ def main():
         check("改修・本番・記録あり → 終了コード0・コピーまで進む",
               rc == 0 and held not in text and "1行目を直しました。" in pa.read_text(post), text)
         check("題材の片付けは --revise では呼ばない（D-0374）", topic_calls == [SLUG, SLUG], repr(topic_calls))
+        check("[CTR改修] の行の完了は、--revise が成功したときだけ、変更前と変更後の本文を渡して呼ぶ（D-0375）",
+              len(ctr_calls) == 1 and ctr_calls[0][:2] == (SLUG, old_post) and "1行目を直しました。" in ctr_calls[0][2], repr(ctr_calls))
         reset(revised.replace("ダミーの記事", "説明文だけ変更").replace("を直しました", "です"), old_post)
         rc, text = revise()
         check("改修・本番・description だけの変更も審査の対象", rc == 1 and held in text, text)
