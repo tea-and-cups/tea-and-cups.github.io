@@ -46,6 +46,8 @@ Codex からシェル実行される前提で、標準出力に契約JSONを1個
   --data-state final は gsc.search_analytics だけで、確定した日の行だけを返す（既定は all）。
   --fold-fragments は gsc.search_analytics_by_page／_by_query_page だけで、#付きURLの行を記事の行へ
   畳んでから順位付けする（表示と順位は # の行を数えず、クリックだけを足す。gsc_fragments.py・D-0373）。
+  --all-rows は gsc.search_analytics_by_page だけで、--limit で切らずに全行を返す（APIの呼び出しは1回の
+  まま。実験の判定が全記事の合計を出すために使う・D-0376）。
 
 終了コード: 0=正常（status ok）/ 1=エラー（status error・許可外・範囲外・secretガード作動）
 """
@@ -963,6 +965,8 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
         # 分割取得（--start-row）。同じ表示回数の行は次元の値で順を固定し、ページをまたぐ重複・欠けを防ぐ。
         sorted_rows = sorted(sorted(all_rows, key=lambda r: [str(k) for k in r.get("keys") or []]),
                              key=_gsc_impressions_sort_key, reverse=True)
+    if params.get("all_rows"):   # --all-rows: 取得済みの全行を返す（取り直さない）
+        start_row, limit = 0, max(len(all_rows), 1)
     rows = sorted_rows[start_row:start_row + limit]
     series: list[dict] = []
 
@@ -1632,7 +1636,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by page over a trailing window (period "
             "total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row", "fold_fragments"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row", "fold_fragments", "all_rows"]),
         "handler": run_gsc_search_analytics_by_page,
     },
     "gsc.search_analytics_by_query_page": {
@@ -1711,6 +1715,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="gsc.search_analytics only; final = finalized days only (default all)")
     parser.add_argument("--fold-fragments", action="store_true",
                         help="gsc by_page / by_query_page only; fold '#' URL rows into the page row before ranking")
+    parser.add_argument("--all-rows", action="store_true",
+                        help="gsc by_page only; return every fetched row (ignores --limit / --start-row)")
     return parser
 
 
@@ -1809,6 +1815,11 @@ def main() -> None:
                 params["fold_fragments"] = True
             else:
                 warnings.append("--fold-fragments is ignored by operation '%s'" % operation)
+        if args.all_rows:
+            if "all_rows" in accepts:
+                params["all_rows"] = True
+            else:
+                warnings.append("--all-rows is ignored by operation '%s'" % operation)
 
         if "lookback_days" in accepts and "lookback_days" not in params:
             params["lookback_days"] = DEFAULT_LOOKBACK_DAYS

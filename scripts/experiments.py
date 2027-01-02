@@ -37,7 +37,7 @@ measure: experiments-status.json・pin-14d.json・sns-posts-7d.json を --out �
   Buffer は growth-metrics.py の buffer.sent_posts を1回だけ呼ぶ。GSC は gsc-ctr-28d の実行中の実験が
   あるときだけ growth-metrics.py の gsc.search_analytics_by_page を呼ぶ。ピンは data/pin-daily-metrics.tsv。
   比較は中央値: ピン=範囲内のピンと開始日より前の同じ枚数のピン／X・Threads=範囲内の投稿と開始前14日の
-  投稿／CTR=同じページの開始前28日と開始後28日。
+  投稿。CTR（主指標 gsc-ctr-28d）は中央値を使わず、比較の相手つきで判定する（D-0376・下の「CTR の判定」）。
   X の記事なし投稿（data/x-standalone-posted.tsv の予約済みの postId と Buffer の投稿IDが一致するもの・D-0294）は、
   対象が x-standalone の実験を除くすべての実験で、x-impr-7d・threads-views-7d の前・後から除く（ほかの投稿文の実験を
   汚さないため）。対象が x-standalone の実験は逆に、前・後とも記事なし投稿だけを数える（期間の決め方は同じ）。
@@ -48,8 +48,14 @@ measure: experiments-status.json・pin-14d.json・sns-posts-7d.json を --out �
   出す（NARROW_EXPERIMENTS。実験IDと対象が合う行だけ）。image-style は「- 型:」が比較グリッドで文言3件のピン、post-text は本文のURLの utm_content が範囲の
   pin>=N 以上の X 投稿。この2つの判定案（proposal）は絞り込んだ前後で決め（条件は下の判定案と同じ）、全体の値による案は
   "whole_proposal"・judge-due の根拠の「；参考: 全体 中央値 前X 後Y」に残す。
-  判定案: 判定日に達し、後が前より上なら継続、以下なら戻し。対象が0件（または比べる前が0件）なら、
-  延長0で延長・延長1で戻し。件数が少ないことは保留の理由にしない。判定日前は「途中」。
+  判定案（ピン・X・Threads）: 判定日に達し、後が前より上なら継続、以下なら戻し。対象が0件（または比べる前が
+  0件）なら、延長0で延長・延長1で戻し。件数が少ないことは保留の理由にしない。判定日前は「途中」。
+  CTR の判定（D-0376）: 開始前28日（前）と開始後28日（後）の、GSC のページ別の全行を期間ごとに1回ずつ取る。
+  クリック率はクリックの合計÷表示の合計。比 =（対象の後÷前）÷（比較の相手の後÷前）が 1.0 以上なら継続、
+  未満なら戻し。比較の相手は、status: published で date が前の期間の初日より前、前の初日〜後の最終日に
+  title・description が変わっておらず（rotate-today-tasks.py の title_desc_changes）、その期間に search-ctr の
+  実験の対象（不採用の行を除く）でなく、前後の両方で検索の表示がある記事。比較の相手が取れない・対象の変更前の
+  クリックが0件・比が出せないときは「判定できない」（台帳には記録しない。閉じるには judge を手で使う）。
 judge: 戻し=状態を戻しにする（設定値はその時点で無効）。継続=種別「設定」は標準にして設定値を残す／
   種別「ルール」は判定欄に継続と記録するだけ（標準化は窓口の指示で行い、そのあと standardize で台帳を閉じる）。
   延長=判定日を7日延ばす（上限1回）。実装待ちの行に戻しを付けると不採用になる。
@@ -61,7 +67,8 @@ correct: 記録した判定を訂正する。判定のある行（状態「戻�
   戻し=状態を戻しにする。元の判定と訂正の日付・理由は根拠の欄に追記する（列は増やさない）。
   ルールやコードの切り替えは行わない（台帳だけを直す）。
 judge-due: 判定日が --week-end 以前の実行中の行（継続判定済みを除く）に、measure の判定案（継続／戻し／延長）を
-  judge と同じ処理で記録する（根拠「中央値 前X 後Y 件数n/m」）。--status があればその判定案を使う（週次 gateway が
+  judge と同じ処理で記録する（根拠「中央値 前X 後Y 件数n/m」。CTR は対象と相手の値・2つの比。「判定できない」は
+  JUDGE_DUE_SKIP で理由を出して記録しない）。--status があればその判定案を使う（週次 gateway が
   監査の有効判定のあとに呼ぶ）。ルール型の戻しは「RULE_REVERT_NEEDED EX-NNNN」を出す（コードは窓口の指示で戻す）。
   同じ週末日で記録済みの行（根拠に「judge-due（週末日 …）」がある）は飛ばす（gateway の再実行に備える）。
   --week-end は「判定した日」。週次の gateway は対象週の末日ではなく、週次を実行した日（日本時間）を渡す
@@ -79,6 +86,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import importlib.util
 import io
 import json
 import os
@@ -86,6 +94,7 @@ import re
 import statistics
 import subprocess
 import sys
+from fractions import Fraction
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
@@ -95,6 +104,8 @@ PINS_DIR = os.path.join(PROJECT_ROOT, "output", "pins")
 X_STANDALONE_LEDGER = os.path.join(PROJECT_ROOT, "data", "x-standalone-posted.tsv")
 VIDEO_BUFFER_LEDGER = os.path.join(PROJECT_ROOT, "data", "video-buffer-posted.tsv")
 GROWTH_METRICS_SCRIPT = os.path.join(SCRIPT_DIR, "growth-metrics.py")
+ROTATE_SCRIPT = os.path.join(SCRIPT_DIR, "rotate-today-tasks.py")
+POSTS_DIR = os.path.join(PROJECT_ROOT, "site", "src", "content", "posts")
 
 COLUMNS = ("実験ID", "状態", "種別", "対象", "内容", "設定キー", "設定値", "範囲", "主指標",
            "開始日", "判定日", "延長", "判定", "根拠", "D番号")
@@ -134,6 +145,9 @@ PIN_CREATED_WEEKS = 4         # pin-14d.json は週末日までの直近4週に�
 SNS_MATURE_DAYS = 7           # X・Threads は送信から7日たった投稿だけを見る
 SNS_BEFORE_DAYS = 14          # X・Threads の「前」= 開始前14日
 CTR_DAYS = 28                 # CTR の「前」「後」= 開始前28日・開始後28日
+CTR_METRIC = "gsc-ctr-28d"
+CTR_RULE_D = "D-0376"         # 比較の相手つきで判定する決まり
+UNDECIDABLE = "判定できない"
 BUFFER_MAX_SPAN = 90          # growth-metrics.py の --since/--until の上限
 METRICS_TIMEOUT_SEC = 300
 SITE_POSTS_RE = re.compile(r"/posts/([^/?#]+)/?")
@@ -580,6 +594,8 @@ def cmd_correct(ex_id, verdict, reason, d_number="", today=None):
 def _due_reason(entry, week_end):
     def fmt(value):
         return "-" if value is None else str(value)
+    if "comparison" in entry:
+        return "judge-due（週末日 %s）: %s" % (week_end.isoformat(), _ctr_text(entry))
     whole_b, whole_a = entry.get("before") or {}, entry.get("after") or {}
     narrowed = entry.get("narrowed")
     # EX-0004・EX-0005: 判定案は絞り込んだ値で決まっているため、それを本体に書き、全体の値は参考として残す
@@ -627,6 +643,10 @@ def cmd_judge_due(week_end, status_path=None, today=None, pin_tsv=None, dry_run=
     judged = reverts = errors = 0
     for row in due:
         entry = entries.get(row["実験ID"])
+        if entry is not None and entry.get("proposal") == UNDECIDABLE:
+            print("JUDGE_DUE_SKIP %s（%s: %s）\t%s" % (
+                row["実験ID"], UNDECIDABLE, entry.get("reason", ""), _due_reason(entry, week_end)))
+            continue
         if entry is None or entry.get("proposal") not in ("継続", "戻し", "延長"):
             print("JUDGE_DUE_SKIP %s（判定案なし: %s）" % (
                 row["実験ID"], "集計に無い" if entry is None else entry.get("proposal")))
@@ -805,10 +825,10 @@ def fetch_sent_posts(since, until):
 
 
 def fetch_gsc_by_page(since, until):
-    """gsc.search_analytics_by_page（since〜until・上位100ページ。#付きURLの行は記事の行へ畳む）。
-    戻り値: ({slug: 行}, 問題 or None)"""
+    """gsc.search_analytics_by_page（since〜until・全行を1回で。#付きURLの行は記事の行へ畳む）。
+    戻り値: ({slug: {"clicks", "impressions"}}, 問題 or None)。同じ slug の行が複数あれば足す。"""
     payload, problem = _run_metrics(["gsc", "--operation", "gsc.search_analytics_by_page",
-                                     "--since", since.isoformat(), "--until", until.isoformat(), "--limit", "100",
+                                     "--since", since.isoformat(), "--until", until.isoformat(), "--all-rows",
                                      "--fold-fragments"])
     if problem:
         return {}, problem
@@ -816,7 +836,9 @@ def fetch_gsc_by_page(since, until):
     for rec in (payload.get("data") or {}).get("series") or []:
         m = SITE_POSTS_RE.search(rec.get("page") or "")
         if m:
-            pages[m.group(1)] = rec
+            page = pages.setdefault(m.group(1), {"clicks": 0, "impressions": 0})
+            page["clicks"] += int(rec.get("clicks") or 0)
+            page["impressions"] += int(rec.get("impressions") or 0)
     return pages, None
 
 
@@ -979,30 +1001,151 @@ def _measure_posts(row, posts, week_end):
                       "window": [start.isoformat(), mature_end.isoformat()]}}, before, after
 
 
-def _measure_ctr(row, week_end, gsc_cache, warnings):
+# --- measure：CTR（比較の相手つき・D-0376） -------------------------------------------------
+
+
+def load_published_dates(posts_dir=None):
+    """公開中（status: published）の記事の {slug: 公開日}。slug はファイル名。"""
+    posts_dir = posts_dir or POSTS_DIR
+    dates = {}
+    for name in sorted(os.listdir(posts_dir)):
+        if not name.endswith(".md"):
+            continue
+        with open(os.path.join(posts_dir, name), "r", encoding="utf-8") as handle:
+            front = handle.read().split("\n---", 1)[0]
+        day = re.search(r"^date:[ \t]*['\"]?(\d{4}-\d{2}-\d{2})", front, re.M)
+        if day and re.search(r"^status:[ \t]*['\"]?published['\"]?[ \t]*$", front, re.M):
+            dates[name[:-3]] = _date(day.group(1))
+    return dates
+
+
+def changed_title_desc_slugs(since, until):
+    """since〜until に title か description が変わった記事の slug。判定の正本は rotate-today-tasks.py の
+    title_desc_changes（あちらも experiments.py を読むので、読み込みは呼ぶときだけ）。失敗は例外にする。"""
+    spec = importlib.util.spec_from_file_location("rotate_today_tasks_for_experiments", ROTATE_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {slug for _day, slug in module.title_desc_changes(since.isoformat(), until.isoformat())}
+
+
+def _ctr_target_slugs(rows, since, until):
+    """since〜until に期間が重なる search-ctr の実験（不採用を除く）の対象。戻り値: (slug の集合, 全記事が対象か)。"""
+    slugs, all_articles = set(), False
+    for row in rows:
+        if row.get("状態") == "不採用" or not (row.get("対象") == SEARCH_CTR or row.get("主指標") == CTR_METRIC):
+            continue
+        if _date(row["開始日"]) > until or _date(row["判定日"]) < since:
+            continue
+        named = range_slugs(row.get("範囲"))
+        slugs.update(named)
+        all_articles = all_articles or not named
+    return slugs, all_articles
+
+
+def _ctr_total(pages, slugs):
+    clicks = sum(pages[s]["clicks"] for s in slugs)
+    impressions = sum(pages[s]["impressions"] for s in slugs)
+    return {"clicks": clicks, "impressions": impressions,
+            "ctr": round(clicks / impressions, 6) if impressions else None, "count": len(slugs)}
+
+
+def _ctr_change(before, after):
+    """後のクリック率÷前のクリック率（分数のまま）。前のクリックが0件・表示が無いときは None。"""
+    if not before["clicks"] or not before["impressions"] or not after["impressions"]:
+        return None
+    return Fraction(after["clicks"] * before["impressions"], after["impressions"] * before["clicks"])
+
+
+def _measure_ctr(row, rows, week_end, cache, warnings):
+    """戻り値: (実験の状態に足す辞書, 判定案, 理由)。判定案は 継続／戻し／途中／判定できない。"""
     start = _date(row["開始日"])
     windows = ((start - dt.timedelta(days=CTR_DAYS), start - dt.timedelta(days=1)),
                (start, min(start + dt.timedelta(days=CTR_DAYS - 1), week_end)))
-    fetched = []
+    since, until = windows[0][0], windows[1][1]
+    problems, fetched = [], []
     for lo, hi in windows:
-        if hi < lo:
-            fetched.append({})
-            continue
-        if (lo, hi) not in gsc_cache:
-            gsc_cache[(lo, hi)] = fetch_gsc_by_page(lo, hi)
-        pages, problem = gsc_cache[(lo, hi)]
+        if (lo, hi) not in cache:
+            cache[(lo, hi)] = fetch_gsc_by_page(lo, hi)
+        pages, problem = cache[(lo, hi)]
         if problem:
-            warnings.append("%s: GSC %s〜%s を取得できなかった: %s" % (row["実験ID"], lo, hi, problem))
-        fetched.append(pages)
+            problems.append("GSC %s〜%s を取得できなかった: %s" % (lo, hi, problem))
+        fetched.append({s: p for s, p in pages.items() if p["impressions"] > 0})
     before_pages, after_pages = fetched
-    slugs = [s for s in after_pages if s in before_pages and range_matches(row["範囲"], slug=s, ignore_missing=True)]
-    before = [float(before_pages[s].get("ctr") or 0) for s in slugs]
-    after = [float(after_pages[s].get("ctr") or 0) for s in slugs]
-    return {"unit": "ページごとのCTR（同じページの前後・GSC 上位100ページの範囲）",
-            "before": {"median": _median(before), "count": len(before),
-                       "window": [windows[0][0].isoformat(), windows[0][1].isoformat()]},
-            "after": {"median": _median(after), "count": len(after),
-                      "window": [windows[1][0].isoformat(), windows[1][1].isoformat()], "pages": slugs}}, before, after
+
+    named = range_slugs(row["範囲"])
+    targets = [s for s in named if s in before_pages and s in after_pages]
+    before = _ctr_total(before_pages, targets or [s for s in named if s in before_pages])
+    after = _ctr_total(after_pages, targets or [s for s in named if s in after_pages])
+
+    others = []
+    try:
+        if "articles" not in cache:
+            cache["articles"] = load_published_dates()
+        changed = cache.setdefault("changed", {})
+        if (since, until) not in changed:
+            changed[(since, until)] = changed_title_desc_slugs(since, until)
+        experimented, all_articles = _ctr_target_slugs(rows, since, until)
+        excluded = changed[(since, until)] | experimented | set(named)
+        if not all_articles:
+            others = sorted(s for s, day in cache["articles"].items()
+                            if day < since and s not in excluded and s in before_pages and s in after_pages)
+    except Exception as exc:  # noqa: BLE001 - 条件を確かめられないまま比べない
+        problems.append("比較の相手の条件を確かめられなかった: %s" % exc)
+    other_before, other_after = _ctr_total(before_pages, others), _ctr_total(after_pages, others)
+    for problem in problems:
+        warnings.append("%s: %s" % (row["実験ID"], problem))
+
+    change, other_change = _ctr_change(before, after), _ctr_change(other_before, other_after)
+    why = ""
+    if problems:
+        why = " / ".join(problems)
+    elif not named:
+        why = "範囲に slug= が無く、対象の記事を特定できない"
+    elif not before["clicks"]:
+        why = "対象の変更前のクリックが0件"
+    elif not targets:
+        why = "対象の記事に、前と後の両方の検索の表示が無い"
+    elif not others:
+        why = "比較の相手が取れない（条件に当てはまる記事が0本）"
+    elif not other_before["clicks"]:
+        why = "比較の相手が取れない（相手の変更前のクリックが0件）"
+    elif not other_change:
+        why = "比較の相手の後のクリックが0件で、比が出せない"
+    ratio = None if why else change / other_change
+
+    def num(value):
+        return None if value is None else round(float(value), 4)
+
+    window = [[w[0].isoformat(), w[1].isoformat()] for w in windows]
+    detail = {"unit": "対象と比較の相手のクリック率（クリックの合計÷表示の合計・GSC の全ページ・D-0376）",
+              "before": dict(before, window=window[0]), "after": dict(after, window=window[1], pages=targets),
+              "comparison": {"before": other_before, "after": other_after, "pages": others,
+                             "target_change": num(change), "others_change": num(other_change), "ratio": num(ratio)}}
+    if week_end < _date(row["判定日"]):
+        return detail, "途中", "判定日（%s）前" % row["判定日"]
+    if why:
+        return detail, UNDECIDABLE, why
+    if ratio >= 1:
+        return detail, "継続", "比 %.3f ≧ 1.0" % ratio
+    return detail, "戻し", "比 %.3f ＜ 1.0" % ratio
+
+
+def _ctr_text(entry):
+    """判定の行に出す、対象と比較の相手の値・2つの比・向き（1行）。"""
+    comparison = entry["comparison"]
+
+    def side(values):
+        ctr = "-" if values["ctr"] is None else "%.2f%%" % (values["ctr"] * 100)
+        return "クリック%d・表示%d・CTR %s" % (values["clicks"], values["impressions"], ctr)
+
+    def num(value):
+        return "-" if value is None else "%.3f" % value
+
+    return ("比較の相手つきで判定（%s） 対象 前[%s] 後[%s] ／ 相手%d本 前[%s] 後[%s] ／ "
+            "後÷前 対象%s・相手%s・比%s → %s" % (
+                CTR_RULE_D, side(entry["before"]), side(entry["after"]), comparison["before"]["count"],
+                side(comparison["before"]), side(comparison["after"]), num(comparison["target_change"]),
+                num(comparison["others_change"]), num(comparison["ratio"]), entry["proposal"]))
 
 
 # --- measure：絞り込んだ値（EX-0004・EX-0005・D-0317） -----------------------------------------
@@ -1142,8 +1285,9 @@ def build_status(rows, week_end, pins, posts, warnings):
         elif metric in METRIC_CHANNEL:
             detail, before, after = _measure_posts(row, posts, week_end)
         else:
-            detail, before, after = _measure_ctr(row, week_end, gsc_cache, warnings)
-        proposal, reason = _proposal(row, week_end, before, after)
+            detail, proposal, reason = _measure_ctr(row, rows, week_end, gsc_cache, warnings)
+        if metric == "pin-impr-14d" or metric in METRIC_CHANNEL:
+            proposal, reason = _proposal(row, week_end, before, after)
         entry.update(detail)
         entry.update({"proposal": proposal, "reason": reason})
         if narrow:

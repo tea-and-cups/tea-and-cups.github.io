@@ -24,6 +24,8 @@ experiments.py の関数をそのまま呼ぶ（テスト側で判定を再実�
  12. codex-gateway.py の growth-audit: 全区切り・1区切り・まとめの失敗は status error と終了コード5、全成功は ok と0
  13. モデルを一覧から選んだときは【注意】なし・非対応で再試行したときは【注意】あり
  14. dist が古い・新しい・ビルド失敗の3通り
+ 15. gsc-ctr-28d は比較の相手つきで判定する（D-0376）: 継続／戻し／相手が取れない／変更前のクリックが0件の4例、
+     相手から外す条件、率は合計どうしで出すこと
 
 使い方:
   python site/scripts/test-experiments.py
@@ -569,6 +571,126 @@ def search_mom_cases(tmp):
             setattr(gw, n, value)
 
 
+def _gsc(**pages):
+    """{slug: (クリック, 表示)} を fetch_gsc_by_page の戻り値の形にする（slug の _ は - にする）。"""
+    return {k.replace("_", "-"): {"clicks": c, "impressions": i} for k, (c, i) in pages.items()}
+
+
+def ctr_compare_cases(tmp):
+    """15. gsc-ctr-28d の判定（比較の相手つき・D-0376）。GSC・公開日・title の変更は差し替え、通信も git も呼ばない。"""
+    saved = (ex.fetch_gsc_by_page, ex.load_published_dates, ex.changed_title_desc_slugs)
+    old_day, week_end = dt.date(2026, 8, 1), dt.date(2026, 10, 1)
+    start = dt.date(2026, 9, 2)      # 前 08-05〜09-01／後 09-02〜09-29
+
+    def led(ex_id, rng, state="実行中", verdict="", begin=start, target="search-ctr"):
+        r = dict.fromkeys(ex.COLUMNS, "")
+        r.update({"実験ID": ex_id, "状態": state, "種別": "ルール", "対象": target, "範囲": rng, "主指標": "gsc-ctr-28d",
+                  "開始日": begin.isoformat(), "判定日": (begin + dt.timedelta(days=28)).isoformat(), "延長": "0",
+                  "判定": verdict, "根拠": "後が前より上なら継続（古い比べ方の基準の文）"})
+        return r
+
+    def judge(before, after, rows=None, dates=None, changed=()):
+        ex.fetch_gsc_by_page = lambda lo, hi: (before if hi < start else after, None)
+        ex.load_published_dates = lambda posts_dir=None: dict(dates if dates is not None
+                                                              else {s: old_day for s in before})
+        ex.changed_title_desc_slugs = lambda lo, hi: set(changed)
+        ex.save_ledger(rows or [led("EX-0001", "slug=t-a")])
+        ledger = Path(ex.LEDGER).read_bytes()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = ex.cmd_judge_due(week_end, today=week_end)
+        return rc, out.getvalue(), ex.load_ledger()[0], Path(ex.LEDGER).read_bytes() == ledger
+
+    try:
+        # 相手は 10% → 7%（後÷前 0.70）。率の平均ではなく合計どうし（o-small の 100% は重くならない）
+        before = _gsc(t_a=(10, 1000), o_big=(99, 999), o_small=(1, 1))
+        after = _gsc(t_a=(9, 1000), o_big=(70, 999), o_small=(0, 1))
+        rc, out, row, _same = judge(before, after)
+        check("比較の相手つき・継続: 対象 0.90（前後だけなら下がっている）÷相手 0.70 = 1.286 → 継続",
+              rc == 0 and row["判定"] == "継続 2026-10-01" and "対象0.900・相手0.700・比1.286 → 継続" in out, out)
+        check("判定の行に、対象の前後のクリック・表示・率と相手の本数・値、D番号が出る（根拠にも残り、列は増えない）",
+              all(w in row["根拠"] for w in ("比較の相手つきで判定（D-0376）", "対象 前[クリック10・表示1000・CTR 1.00%]",
+                                              "後[クリック9・表示1000・CTR 0.90%]",
+                                              "相手2本 前[クリック100・表示1000・CTR 10.00%]",
+                                              "後[クリック70・表示1000・CTR 7.00%]"))
+              and tuple(row) == ex.COLUMNS, row["根拠"])
+
+        rc, out, row, _same = judge(before, _gsc(t_a=(5, 1000), o_big=(70, 999), o_small=(0, 1)))
+        check("比較の相手つき・戻し: 対象 0.50 ÷相手 0.70 = 0.714 → 戻し・RULE_REVERT_NEEDED",
+              rc == 0 and row["状態"] == "戻し" and "比0.714 → 戻し" in out and "RULE_REVERT_NEEDED EX-0001" in out, out)
+
+        rc, out, row, _same = judge(before, _gsc(t_a=(7, 1000), o_big=(70, 999), o_small=(0, 1)))
+        check("比がちょうど 1.0 は継続", row["判定"] == "継続 2026-10-01" and "比1.000 → 継続" in out, out)
+
+        rc, out, row, same = judge(before, after, changed=("o-big", "o-small"))
+        check("相手が取れない → 判定できない・理由が出る・台帳は変わらない",
+              rc == 0 and same and "JUDGE_DUE_SKIP EX-0001（判定できない: 比較の相手が取れない（条件に当てはまる記事が0本））" in out
+              and "judged=0" in out, out)
+
+        rc, out, row, same = judge(_gsc(t_a=(0, 1000), o_big=(99, 999)), _gsc(t_a=(9, 1000), o_big=(70, 999)))
+        check("変更前のクリックが0件 → 判定できない・理由が出る・台帳は変わらない",
+              rc == 0 and same and "判定できない: 対象の変更前のクリックが0件" in out
+              and "継続" not in out and "戻し" not in out, out)
+
+        rc, out, row, same = judge(before, _gsc(o_big=(70, 999)))
+        check("後の期間に対象の表示が無い → 判定できない", same and "前と後の両方の検索の表示が無い" in out, out)
+        rc, out, row, same = judge(before, _gsc(t_a=(9, 1000), o_big=(0, 999)))
+        check("相手の後のクリックが0件 → 判定できない", same and "相手の後のクリックが0件" in out, out)
+
+        # 相手から外すもの: 公開日が前の初日以降／title・description を変えた／期間が重なる search-ctr の実験の対象／
+        # 片方の期間にしか表示が無い／公開中でない（dates に無い）
+        names = dict(t_a=(10, 1000), o_ok=(100, 1000), o_new=(50, 100), o_edit=(50, 100), o_ex=(50, 100),
+                     o_done=(50, 100), o_rej=(100, 1000), o_past=(100, 1000), o_one=(50, 100), o_draft=(50, 100))
+        before_all = _gsc(**names)
+        after_all = _gsc(**{k: v for k, v in names.items() if k != "o_one"})
+        dates = {s: old_day for s in before_all if s != "o-draft"}
+        dates["o-new"] = dt.date(2026, 8, 5)          # 前の期間の初日（08-05）は「より前」ではない
+        rows = [led("EX-0001", "slug=t-a"),
+                led("EX-0002", "slug=o-ex", begin=dt.date(2026, 9, 20)),
+                led("EX-0003", "slug=o-done", state="標準", verdict="継続 2026-08-10", begin=dt.date(2026, 7, 10)),
+                led("EX-0004", "slug=o-rej", state="不採用"),
+                led("EX-0005", "slug=o-past", state="標準", verdict="継続 2026-08-01", begin=dt.date(2026, 7, 1))]
+        ex.fetch_gsc_by_page = lambda lo, hi: (before_all if hi < start else after_all, None)
+        ex.load_published_dates = lambda posts_dir=None: dict(dates)
+        ex.changed_title_desc_slugs = lambda lo, hi: {"o-edit"}
+        entry = ex.build_status(rows, week_end, {}, [], [])[0][0]
+        check("相手は条件をすべて満たす記事だけ（不採用の実験と、前の期間より前に終わった実験の記事は含める）",
+              entry["comparison"]["before"]["count"] == 3
+              and entry["comparison"]["before"]["impressions"] == 3000
+              and entry["comparison"]["pages"] == ["o-ok", "o-past", "o-rej"], str(entry["comparison"]))
+
+        ex.fetch_gsc_by_page = lambda lo, hi: ({}, "timeout")
+        ex.save_ledger([led("EX-0001", "slug=t-a")])
+        warnings = []
+        entry = ex.build_status(ex.load_ledger(), week_end, {}, [], warnings)[0][0]
+        check("GSC が取れないときは 延長・戻し にせず 判定できない（理由と警告が出る）",
+              entry["proposal"] == "判定できない" and "取得できなかった" in entry["reason"] and len(warnings) == 2, str(entry))
+        ex.fetch_gsc_by_page = lambda lo, hi: (before if hi < start else after, None)
+        ex.load_published_dates = lambda posts_dir=None: {s: old_day for s in before}
+
+        def broken(lo, hi):
+            raise RuntimeError("git log: boom")
+
+        ex.changed_title_desc_slugs = broken
+        entry = ex.build_status(ex.load_ledger(), week_end, {}, [], [])[0][0]
+        check("title の変更を調べられないときは 判定できない", entry["proposal"] == "判定できない"
+              and "boom" in entry["reason"], str(entry))
+        ex.changed_title_desc_slugs = lambda lo, hi: set()
+        entry = ex.build_status(ex.load_ledger(), dt.date(2026, 9, 20), {}, [], [])[0][0]
+        check("判定日の前は 途中（向きを確定させない）", entry["proposal"] == "途中", str(entry))
+    finally:
+        ex.fetch_gsc_by_page, ex.load_published_dates, ex.changed_title_desc_slugs = saved
+
+    posts = Path(tmp) / "posts-dates"
+    posts.mkdir()
+    for name, status in (("p-a", "published"), ("p-b", "draft")):
+        (posts / (name + ".md")).write_text("---\ntitle: x\ndate: 2026-08-01\nstatus: %s\n---\n本文\ndate: 2020-01-01\n"
+                                            % status, encoding="utf-8")
+    real = _load("experiments.py")   # 前のテストが ex.load_published_dates を差し替えたままなので読み直す
+    got = real.load_published_dates(str(posts))
+    check("公開日は status: published の記事の frontmatter から読む", list(got.items()) == [("p-a", old_day)], str(got))
+
+
 def fragment_cases():
     """#付きURL の行がある場合の数え方（D-0373）。取得は差し替え、通信しない。"""
     gm = _load("growth-metrics.py")
@@ -623,6 +745,10 @@ def fragment_cases():
         gw._run_metrics = saved
     check("実験の測定・監査の入力は --fold-fragments を付けて取る",
           len(calls) == 3 and all("--fold-fragments" in c for c in calls), str(calls))
+    check("実験の測定は全行を1回で取る（--all-rows・受け付けるのはページ別だけ）",
+          "--all-rows" in calls[0] and "--limit" not in calls[0]
+          and [op for op, spec in gm.ALLOWED_OPERATIONS.items() if "all_rows" in spec["accepts"]]
+          == ["gsc.search_analytics_by_page"], str(calls[0]))
 
 
 def main():
@@ -750,16 +876,17 @@ def main():
         def fake_gsc(since, until):
             gsc_calls.append((since.isoformat(), until.isoformat()))
             before_window = until < dt.date(2026, 9, 2)
-            return ({"s-a": {"ctr": 0.02 if before_window else 0.04},
-                     "s-z": {"ctr": 0.05 if before_window else 0.01}}, None)
+            return (_gsc(s_a=(2 if before_window else 4, 100), s_z=(5 if before_window else 1, 100)), None)
 
         ex.fetch_gsc_by_page = fake_gsc
+        ex.load_published_dates = lambda posts_dir=None: {"s-a": dt.date(2026, 7, 1), "s-z": dt.date(2026, 7, 1)}
+        ex.changed_title_desc_slugs = lambda since, until: set()
         check("adopt P-8（search-ctr）→ start", run(ex.cmd_adopt, audit, ["P-8"], today=ADOPT_DAY) == 0
               and run(ex.cmd_start, "EX-0005", today=ADOPT_DAY) == 0)
         _rc, st, _s = measure(out)
         e5 = st.get("EX-0005", {})
-        check("CTR: slug=s-a だけを前後で比べ（0.04 ＞ 0.02）判定案は継続",
-              (e5.get("proposal"), e5.get("before", {}).get("median"), e5.get("after", {}).get("median"),
+        check("CTR: slug=s-a の前後（2%→4%）を相手 s-z（5%→1%）と比べ、判定案は継続・GSC は2回だけ",
+              (e5.get("proposal"), e5.get("before", {}).get("ctr"), e5.get("after", {}).get("ctr"),
                e5.get("after", {}).get("pages")) == ("継続", 0.02, 0.04, ["s-a"])
               and gsc_calls == [("2026-08-05", "2026-09-01"), ("2026-09-02", "2026-09-29")], "%s %s" % (e5, gsc_calls))
         check("台帳は LF・ヘッダーつき",
@@ -781,7 +908,7 @@ def main():
         # --- 8. judge-due（判定日が来た実験の自動記録）と同じ対象の重複拒否（S-0027 ②） ---
         ex.save_ledger([])
         ex.fetch_gsc_by_page = lambda since, until: (
-            {"s-a": {"ctr": 0.04 if until < dt.date(2026, 9, 2) else 0.02}}, None)
+            _gsc(s_a=(4 if until < dt.date(2026, 9, 2) else 2, 100), s_z=(5, 100)), None)
         check("重複拒否: 対象がすべて違う adopt P-1 P-5 P-6 P-8 P-4 は終了コード0",
               run(ex.cmd_adopt, audit, ["P-1", "P-5", "P-6", "P-8", "P-4"], today=ADOPT_DAY) == 0)
         rows = ex.load_ledger()
@@ -1117,6 +1244,9 @@ def main():
 
         # --- 10. search-ctr は記事単位・週2本・EX-IL1 の凍結（D-0332） ---
         search_ctr_cases(tmp)
+
+        # --- 15. gsc-ctr-28d の判定（比較の相手つき・D-0376） ---
+        ctr_compare_cases(tmp)
 
         # --- 11〜14. 判定の訂正と gateway の監査 ---
         correct_cases(tmp)
