@@ -2,7 +2,7 @@
 title: リーフティー入門｜ティーバッグから一歩進む、茶葉の量・道具・少量の買い方
 slug: leaf-tea-nyumon-teabag-kara-susumu
 date: 2026-12-29
-updated: 2026-12-29
+updated: 2027-01-02
 description: ティーバッグに慣れたら、次はリーフティー。1杯の茶葉量と蒸らし時間の目安、最初にそろえたい道具、50〜100gの少量から試す買い方を、日本紅茶協会の淹れ方をもとに整理しました。最初の3袋の例も紹介します。
 tags: [紅茶, リーフティー, 初心者, 淹れ方]
 hero: /images/leaf-tea-nyumon-teabag-kara-susumu/hero.webp
@@ -78,13 +78,9 @@ category: how-to
 
 販売ページによると、有機JASのアッサムCTCで、内容量は100g（500gの規格もある商品です）。販売ページではミルクティーやチャイ向けの茶葉として紹介されています。3つの中では、当サイトの選定でのイチ押しです。選定基準は、レビュー評価・レビュー件数・価格・ブランドから出す当サイト独自の総合スコアで、ミルクティー用に自分で茶葉を量って淹れたい方に向きます。
 
-[![アッサムCTC 有機（サンタローサ）](/images/leaf-tea-nyumon-teabag-kara-susumu/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
-
 ★4.6（1003件） [アッサムCTC 有機（サンタローサ）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 日本紅茶協会の目安は、細かい茶葉が2分半〜3分、大きい茶葉が3〜4分です。CTCは粒が細かいので、当サイトでは細かい茶葉の目安を当てはめて考えています。ミルクティーにするなら、日本紅茶協会の目安では茶葉をやや多めにし、蒸らしを少し長めにします。
-
-商品画像に写っているバッジなどの表示は販売店によるもので、当サイトの選定の根拠ではありません。
 
 ### 2. ウェッジウッド イングリッシュブレックファスト（100g）｜アッサムとセイロンのブレンド
 
