@@ -109,18 +109,18 @@ stop_hook_active が true のときは止めない（無限ループを避ける
 ほかの検知（未commit・同期・教訓・status.md の記事本数など）は同じ。判定できないときは従来どおり動く。
 ウイスキーのレポート（reports/whisky-YYYY-MM-DD.md）は (b) の名前の形に当たらないため数えない。
 
-■ 記事なしで終わる紅茶の日次による継続の強制（D-0369）
-次のすべてを満たすときだけ、既存のreason統合へ合流させて終了を1回止める。
-  (1) 紅茶の予約実行（daily-routine）のセッションで、今日（日本時間）に始まった
-      （ウイスキーの予約実行・手動・窓口の指示文のセッションは対象外）
-  (2) site の git log に、今日（日本時間）のコミットで src/content/posts/ に紅茶の記事を足したものが無い。
-      今日の題材が改修の行（rotate-today-tasks.py の MONTHLY_NEXT が [改修]・[改修+画像]・[CTR改修]）の
-      ときは、その行に slug がある紅茶の記事を変更したコミットでもよい（strategy.md「日次ノルマ」の
-      「改修は新規の枠と置き換え」）
-  (3) 今日の日次レポートに、行頭が ARTICLE_SKIP の見送り行が ARTICLE_SKIP_MIN 件以上の題材ぶん無い。
-      行の形は ARTICLE_SKIP slug=<slug> url=<URL> <理由>。題材ごとに、data/webfetch-log.md の
-      今日の行にある URL が1つ以上要る
-git が使えないときは止めない。止めるのは1回だけで、2回目の終了は通す（stop_hook_active）。
+■ 記事なしで終わる紅茶の日次による継続の強制（D-0369・D-0374）
+紅茶の予約実行（daily-routine）で今日（日本時間）に始まったセッションが、次のどれも満たさずに終わろうと
+したら、既存のreason統合へ合流させて終了を止める（ウイスキーの予約実行・手動・窓口の指示文は対象外）。
+  (1) site の git log に、今日（日本時間）のコミットで src/content/posts/ に紅茶の記事を足したものがある
+  (2) 今日の題材が改修の行（rotate-today-tasks.py の MONTHLY_NEXT が [改修]・[改修+画像]）で、その行に
+      slug がある紅茶の記事を変更したコミットがある。[CTR改修] だけの日は記事ありに数えない
+  (3) 今日の日付の保留（rotate-today-tasks.py --hold が行に書く印）が ARTICLE_HOLD_MIN 件以上ある
+  (4) 候補が1件も残っておらず、今日の日付の保留が1件以上ある
+保留は、data/webfetch-log.md の今日の行にある URL を持つものだけを数える（--manual の保留は数えない）。
+候補の数え方と保留の読み方は rotate-today-tasks.py の topic_state・count_holds_on が正本。
+git が使えないときは止めない。止めるのは1ターンに1回で、そのターンの2回目の終了は通す
+（stop_hook_active はターンごとに戻るため、返事待ちで終わった後の次のターンでは、また検査する）。
 
 ■ 所要時間の記録（D-0136）
 4つの子プロセス（governance判定・トークン集計・索引生成・Googleドライブ同期）それぞれの
@@ -196,12 +196,12 @@ TEA_ONLY_WARNINGS = ("docs/tasks.md", "docs/ideas.md", "product-links")
 # 判定に使う「今日」（YYYY-MM-DD）。None のときは日本時間の今日。検証で差し替える。
 ADVANCE_PIN_TODAY = None
 
-# 記事なしで終わる紅茶の日次による継続の強制（D-0369）。「今日」は ADVANCE_PIN_TODAY と共通。
-ARTICLE_SKIP_MARKER = "ARTICLE_SKIP"
-ARTICLE_SKIP_MIN = 3  # 見送るまでに試す題材の数
+# 記事なしで終わる紅茶の日次による継続の強制（D-0369・D-0374）。「今日」は ADVANCE_PIN_TODAY と共通。
+ARTICLE_HOLD_MIN = 3  # 見送るまでに試す題材の数
+ARTICLE_PAGES_MAX = 5  # 1題材で読むページの目安（文面だけ。機械では止めない）
+IDEAS_MD = os.path.join(PROJECT_ROOT, "docs", "ideas.md")
 WEBFETCH_LOG = os.path.join(PROJECT_ROOT, "data", "webfetch-log.md")
-WEBFETCH_LOG_ENTRY_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) \| (\S+) \| ")
-REVISE_NEXT_RE = re.compile(r"^MONTHLY_NEXT: - \[ \] (?:\[M-\d+\] )?\[(?:改修|改修\+画像|CTR改修)\]")
+REVISE_NEXT_RE = re.compile(r"^MONTHLY_NEXT: - \[ \] (?:\[M-\d+\] )?\[(?:改修|改修\+画像)\]")
 
 SUMMARY_HEADING = "【オーナーが今やること】"
 TOKEN_OUTPUT_MARKER = "このセッションの使用トークン数"
@@ -725,11 +725,11 @@ def is_tea_scheduled_run(payload, date_text):
     return started.astimezone(whisky_routine.JST).date().isoformat() == date_text
 
 
-def _revise_next_row(tasks_path):
+def _revise_next_row(tasks_path, date_text):
     """今月節から次に選ぶ行（MONTHLY_NEXT）が改修の行ならその行を、違えば None を返す。"""
     try:
         rotate = _load_rotate()
-        line = rotate.monthly_next_line(rotate.read_text(tasks_path).split("\n"))
+        line = rotate.monthly_next_line(rotate.read_text(tasks_path).split("\n"), today=date_text)
     except Exception as exc:
         print("警告: 今日の題材の行（docs/tasks.md）の確認に失敗しました: %s" % exc, file=sys.stderr)
         return None
@@ -745,7 +745,7 @@ def tea_article_done(site_root, date_text, tasks_path):
         return True
     if any(_is_tea_post(site_root, path) for paths in added for path in paths):
         return True
-    row = _revise_next_row(tasks_path)
+    row = _revise_next_row(tasks_path, date_text)
     if not row:
         return False
     for paths in _post_commits_on(site_root, date_text) or []:
@@ -757,57 +757,52 @@ def tea_article_done(site_root, date_text, tasks_path):
     return False
 
 
-def article_skips_ok(reports_dir, log_path, date_text):
-    """date_text の日次レポートの見送り行（行頭が ARTICLE_SKIP）が ARTICLE_SKIP_MIN 件以上の題材ぶんあり、
-    どの題材にも、data/webfetch-log.md の date_text の行にある URL が1つ以上書かれているか。
-    """
-    fetched = set()
-    try:
-        with open(log_path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                entry = WEBFETCH_LOG_ENTRY_RE.match(line)
-                if entry and entry.group(1) == date_text:
-                    fetched.add(entry.group(2))
-    except OSError:
-        return False
-    slugs = set()
-    for line in _daily_report_lines(reports_dir, date_text):
-        if not line.startswith(ARTICLE_SKIP_MARKER + " "):
-            continue
-        slug = re.search(r" slug=([a-z0-9-]+)(?= |$)", line)
-        if slug and any(url in fetched for url in re.findall(r" url=(\S+)", line)):
-            slugs.add(slug.group(1))
-    return len(slugs) >= ARTICLE_SKIP_MIN
+def article_holds_state(tasks_path, ideas_path, log_path, site_root, date_text):
+    """題材の保留と候補の残りを (通すか, 今日の保留の件数, 残りの候補の件数) で返す（D-0374）。"""
+    rotate = _load_rotate()
+    tasks, ideas = (rotate.read_text(path).split("\n") for path in (tasks_path, ideas_path))
+    holds = rotate.count_holds_on(tasks, ideas, date_text, log_path)
+    posts_dir = os.path.join(site_root, "src", "content", "posts")
+    quota = rotate.category_quota_status(date_text, posts_dir)
+    left = len(rotate.topic_state(tasks, ideas, date_text, bool(quota and quota["required"]), posts_dir)["rows"])
+    return holds >= ARTICLE_HOLD_MIN or (left == 0 and holds >= 1), holds, left
 
 
 def article_missing_on(payload, date_text):
-    """紅茶の予約実行が、記事なし・見送り行なしで終わろうとしているか（D-0369）。
-    検査自体の失敗でフックを落とさないため、例外は stderr へ出して False にする。
+    """紅茶の予約実行が、記事なし・題材の保留なしで終わろうとしていれば (今日の保留の件数, 残りの候補の件数) を返す
+    （D-0369・D-0374）。そうでなければ None。検査自体の失敗でフックを落とさないため、例外は stderr へ出して None にする。
     """
     try:
-        return (is_tea_scheduled_run(payload, date_text)
-                and not tea_article_done(SITE_ROOT, date_text, TASKS_MD)
-                and not article_skips_ok(REPORTS_DIR, WEBFETCH_LOG, date_text))
+        if not is_tea_scheduled_run(payload, date_text) or tea_article_done(SITE_ROOT, date_text, TASKS_MD):
+            return None
+        ok, holds, left = article_holds_state(TASKS_MD, IDEAS_MD, WEBFETCH_LOG, SITE_ROOT, date_text)
+        return None if ok else (holds, left)
     except Exception as exc:
         print("警告: 記事の有無の確認に失敗しました: %s" % exc, file=sys.stderr)
-        return False
+        return None
 
 
-def build_article_reason(date_text):
-    """記事なしで終わろうとしていることをreason文字列へ組み立てる（D-0369）。"""
+def build_article_reason(date_text, holds, left):
+    """記事なしで終わろうとしていることをreason文字列へ組み立てる（D-0369・D-0374）。"""
+    if left:
+        next_step = ("2. 絞っても書けなければ、次のコマンドで理由をその題材の行に残し、出力された次の候補へ進む。"
+                     "保留が%d件になるか、候補が尽きたら終えてよい\n" % ARTICLE_HOLD_MIN)
+    else:
+        next_step = ("2. 候補が1件も残っていない。researcher を起動して docs/ideas.md に題材を補充し、その題材で書く。"
+                     "書けなければ次のコマンドで保留にする\n")
     return (
         NO_RESUMMARY_PREFIX
         + "【警告】紅茶の予約実行ですが、今日（%s）の紅茶の新規記事の公開コミットがありません"
-        "（今日の題材が改修の行なら、その改修の公開でも通ります）。\n"
+        "（今日の題材が [改修] の行なら、その改修の公開でも通ります。CTR改修だけの日は通りません）。"
+        "今日の保留 %d件・残りの候補 %d件。\n"
         "取るべき行動:\n"
-        "1. 取れた出典の範囲に題材を絞って書き、公開まで終える（公開できた日は、出典1〜2本で範囲を絞っている）。"
-        "出典の基準は緩めない\n"
-        "2. 絞れなければ次の題材へ進む（今月節の次の行、無ければ docs/ideas.md）。合計%d件まで試す\n"
-        "3. %d件とも書けなければ、当日の reports/ に次の形の見送り行を、1題材1行・行頭から%d行書いて終える"
-        "（url はその日に WebFetch で読んだもの）\n"
-        "%s slug=<題材のslug> url=<読んだURL> <理由を1行>\n"
+        "1. 出典が足りないときは、まず取れた出典の範囲に題材を絞って書き、公開まで終える。出典の基準は緩めない。"
+        "1題材で読むページは%d件まで\n"
+        "%s"
+        "python site/scripts/rotate-today-tasks.py --hold <slugかM番号> --until <再開日> --url <今日読んだURL> --reason \"足りない点を1行\"\n"
+        "3. 見送りの理由は、その題材の行にだけ書く。docs/status.md やレポートに、全体の決まりとして書かない\n"
         "審査などの返事待ちで止まった場合は、待って公開まで進める。"
-        % (date_text, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MARKER)
+        % (date_text, holds, left, ARTICLE_PAGES_MAX, next_step)
     )
 
 
@@ -935,10 +930,11 @@ def main():
     )
     reason_parts.append(build_lesson_reason(lesson_result, lesson_exc))
 
-    # 記事なしで終わる紅茶の予約実行（D-0369）。予約実行かの判定で対象外のセッションを外す。
+    # 記事なしで終わる紅茶の予約実行（D-0369・D-0374）。予約実行かの判定で対象外のセッションを外す。
     today = advance_pin_today()
-    if article_missing_on(payload, today):
-        reason_parts.append(build_article_reason(today))
+    missing = article_missing_on(payload, today)
+    if missing:
+        reason_parts.append(build_article_reason(today, *missing))
 
     # 先行ピンの未完了（D-0275）。日次を実施した日だけ子プロセスを起動する。
     # ウイスキーの予約実行には求めない（D-0364）。

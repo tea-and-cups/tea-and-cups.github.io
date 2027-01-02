@@ -71,6 +71,11 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
   紅茶だけの決まりで、drink が紅茶以外の記事は止めず、本数にも数えない（D-0362）。
   検証用に --dry-run と一緒に限り --today YYYY-MM-DD で基準日を差し替えられる。
 
+【公開後の題材の片付け（D-0374。紅茶の新規公開だけ。--revise・--dry-run・紅茶以外は動かさない）】
+  公開に成功した後、docs/tasks.md「## 今月」の同じ slug の [新規記事執筆] の行を [x] にし、
+  prune-used-ideas.py の prune() で docs/ideas.md の行を使用済みへ移す。該当の行が無い・更新に失敗した
+  ときは【注意】を1行出すだけで、公開は成功のまま（終了コード0）にする。
+
 【公開時期の確認（W43監査の採用指示・GD-0050。新規公開だけ。--revise は対象外）】
   category が seasons・gift の新規公開で、季節の山の台帳（data/advance-pin-calendar.tsv）の
   次の山 − 公開日（日本時間の今日。--dry-run のとき --today で差し替え可）を見る。
@@ -207,9 +212,11 @@ Edit/Writeによるpublished化は .claude/hooks/check-publish-gate.py で拒否
   prune-used-ideas・Pin/Buffer投稿・production runのstep記録は行わない（--reviseと同じ）。
 """
 
+import contextlib
 import difflib
 import hashlib
 import importlib.util
+import io
 import os
 import re
 import shutil
@@ -385,6 +392,36 @@ def pop_today_arg(args):
     if "--dry-run" not in args:
         return args, None, "--today は --dry-run と一緒のときだけ使えます（週3本の判定の検証用）"
     return args[:i] + args[i + 2 :], value, None
+
+
+def complete_topic(slug, drink, tasks_path=None, ideas_path=None):
+    """新規公開した紅茶の記事の題材を、今月節とネタ帳の両方で片付ける（D-0374）。表示する行のリストを返す。
+    tasks_path・ideas_path は検証用。失敗しても例外を出さない（公開は成功のままにする）。
+    """
+    try:
+        rotate = _load_sibling("rotate-today-tasks.py")
+        if not rotate.quota_applies(drink):
+            return []
+        tasks_path = tasks_path or rotate.TASKS_MD
+        lines = rotate.read_text(tasks_path).split("\n")
+        done = rotate.complete_monthly_slug(lines, slug)
+        if done:
+            rotate.write_text(tasks_path, "\n".join(lines))
+        with contextlib.redirect_stdout(io.StringIO()):
+            moved = slug in _load_sibling("prune-used-ideas.py").prune(ideas_path=ideas_path)
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        return ["【注意】題材の片付けに失敗しました（公開は完了しています）: %s" % e]
+    if not done and not moved:
+        return ["【注意】今月節にもネタ帳にも %s の行がありません（題材の片付けなし。公開は完了しています）" % slug]
+    return ["7. 題材の片付け: 今月節 %s・ネタ帳 %s" % ("完了にした" if done else "該当なし", "ストックから外した" if moved else "該当なし")]
+
+
+def _load_sibling(filename):
+    spec = importlib.util.spec_from_file_location(
+        os.path.splitext(filename)[0].replace("-", "_"), os.path.join(SCRIPTS_DIR, filename))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def check_category_quota(category, revise, today=None, posts_dir=None, drink=None):
@@ -2048,6 +2085,8 @@ def _run(attempt):
         for line in push_out.splitlines():
             out("   " + line)
 
+    for line in complete_topic(slug, read_drink(draft_path)):
+        out(line)
     out("=== 公開完了: %s ===" % slug)
     return 0
 

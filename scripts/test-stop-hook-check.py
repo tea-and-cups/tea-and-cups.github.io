@@ -762,9 +762,9 @@ def run_daily_signal_cases(module):
 
 
 def run_article_guard_cases(module):
-    """D-0369: 紅茶の予約実行が記事なしで終わろうとしたら1回止める。
+    """D-0369・D-0374: 紅茶の予約実行が、記事も題材の保留も無く終わろうとしたら止める（1ターンに1回）。
 
-    会話記録・site の git・reports/・webfetch-log.md・tasks.md・日付をすべて一時ディレクトリの偽物に
+    会話記録・site の git・reports/・webfetch-log.md・tasks.md・ideas.md・日付をすべて一時ディレクトリの偽物に
     差し替える。戻り値は (説明, 成否, 補足) のリスト。
     """
     results = []
@@ -808,6 +808,18 @@ def run_article_guard_cases(module):
 
         daily_tag = '<scheduled-task name="daily-routine" file="x">\n今日の記事書いてください\n</scheduled-task>'
 
+        def hold(date_text, url):
+            return "【保留 %s→2031-07-01 %s 出典に記述が無い】" % (date_text, "url=" + url if url else "手動")
+
+        def ideas(name, *marks):
+            """候補3行のネタ帳。marks は各行の候補の印の後ろに足す保留の印。"""
+            rows = ["- [ ] ダミー題材その%d | 記事(入門) | 検索 | 【候補 slug=idea-%d cat=how-to 時期=通年】%s根拠 https://example.invalid/i%d | 2031-05-31"
+                    % (i, i, (marks + ("",) * 3)[i - 1], i) for i in (1, 2, 3)]
+            return write(name, "# ideas.md\n\n## ストック\n%s\n\n## 使用済み・見送り\n" % "\n".join(rows))
+
+        no_ideas = write("ideas_none.md", "# ideas.md\n\n## ストック\n\n## 使用済み・見送り\n")
+        three_ideas = ideas("ideas_three.md")
+
         def month_tasks(name, row):
             return write(name, "# tasks.md\n\n## 今日\n<!-- date: 2031-06-01 -->\n\n## 今月\n"
                                "<!-- month: 2031-06 -->\n%s\n\n## バックログ\n" % row)
@@ -816,7 +828,8 @@ def run_article_guard_cases(module):
         revise_row = month_tasks("tasks_revise.md", "- [ ] [M-1] [改修] 本文の見直し（tea-a・how-to）")
         other_revise_row = month_tasks("tasks_other.md", "- [ ] [M-1] [改修] 本文の見直し（tea-a-long・how-to）")
 
-        def run(date_text, transcript, active=False, reports=(), log_lines=(), tasks=new_row, pin=pin_done):
+        def run(date_text, transcript, active=False, reports=(), log_lines=(), tasks=new_row, pin=pin_done,
+                ideas_path=three_ideas):
             reports_dir = tempfile.mkdtemp(dir=workdir)
             if reports:
                 with open(os.path.join(reports_dir, "%s.md" % date_text), "w", encoding="utf-8") as f:
@@ -827,6 +840,7 @@ def run_article_guard_cases(module):
             overrides = dict(
                 GOVERNANCE_SCRIPT=dummy_ok, TOKEN_USAGE_SCRIPT=dummy_ok, GDRIVE_SYNC_SCRIPT=dummy_ok,
                 SCRIPT_INDEX_SCRIPT=dummy_ok, RECORD_LESSON_SCRIPT=dummy_ok, SITE_ROOT=repo, TASKS_MD=tasks,
+                IDEAS_MD=ideas_path,
                 REPORTS_DIR=reports_dir, WEBFETCH_LOG=log_path, ADVANCE_PIN_SCRIPT=pin, ADVANCE_PIN_TODAY=date_text)
             payload = dict(stop_hook_active=active, last_assistant_message="通常の応答本文です。",
                            transcript_path=transcript)
@@ -844,27 +858,46 @@ def run_article_guard_cases(module):
 
         day = "2031-06-01"  # 記事のコミットが無い日
         daily = session("daily", daily_tag, day)
-        actions = ("取れた出典の範囲に題材を絞って", "次の題材へ進む", "合計3件まで", "ARTICLE_SKIP slug=")
+        actions = ("取れた出典の範囲に題材を絞って", "1題材で読むページは5件まで", "rotate-today-tasks.py --hold",
+                   "その題材の行にだけ書く", "全体の決まりとして書かない")
 
         # a
         blocked("a. 記事の公開なし・見送り行なし（文面に次の行動）", run(day, daily), *actions)
         # b
         passed("b. 紅茶の新規記事を公開済み", run("2031-06-02", session("d2", daily_tag, "2031-06-02")))
 
-        # c・d
+        # 公開の直後に今月節の行が完了になり、次の行が先頭に繰り上がっても止まらない
+        day2 = session("d2b", daily_tag, "2031-06-02")
+        for label, next_row in (("新規記事", "- [ ] [M-2] [新規記事執筆] 次の題材（next-slug・tea-leaves）"),
+                                ("改修", "- [ ] [M-2] [改修] 本文の見直し（other-slug・how-to）"),
+                                ("CTR改修", "- [ ] [M-2] [CTR改修] title の変更（other-slug・how-to）")):
+            moved = month_tasks("tasks_moved.md", "- [x] [M-1] [新規記事執筆] 題材（tea-a・tea-leaves）\n" + next_row)
+            passed("b. 公開した行が完了になり、先頭が%sの行に繰り上がった" % label, run("2031-06-02", day2, tasks=moved))
+
+        # c・d 題材の保留（D-0374）
         urls = ["https://example.invalid/%d" % i for i in (1, 2, 3)]
         log = ["- %s | %s | s1" % (day, url) for url in urls]
-        skips = ["ARTICLE_SKIP slug=topic-%d url=%s 出典に記述が無い" % (i + 1, url) for i, url in enumerate(urls)]
-        passed("c. 見送り行3件・URLが記録と一致", run(day, daily, reports=skips, log_lines=log))
-        two_urls = skips[:2] + ["ARTICLE_SKIP slug=topic-3 url=https://example.invalid/none url=%s 理由" % urls[2]]
-        passed("c. 1行に複数URL・1つが記録と一致", run(day, daily, reports=two_urls, log_lines=log))
-        blocked("d. 見送り行が2件", run(day, daily, reports=skips[:2], log_lines=log), *actions)
-        blocked("d. 3件のうち1件のURLが記録に無い", run(day, daily, reports=skips, log_lines=log[:2]), *actions)
-        blocked("d. URLの記録が前日の日付", run(day, daily, reports=skips,
+        marks = [hold(day, url) for url in urls]
+        none_row = month_tasks("tasks_none.md", "- [ ] [M-9] [CTR改修] title の変更（tea-a・how-to）")
+        held_row = month_tasks("tasks_held.md", "- [ ] [M-1] [新規記事執筆] %s題材（new-slug・tea-leaves）" % marks[0])
+        passed("c. 今日の保留3件（候補は残っている）", run(day, daily, log_lines=log, ideas_path=ideas("i3.md", *marks)))
+        passed("c. 今日の保留3件（今月節1件＋ネタ帳2件）",
+               run(day, daily, log_lines=log, tasks=held_row, ideas_path=ideas("i12.md", *marks[1:])))
+        passed("c. 候補が尽きて、今日の保留1件", run(day, daily, log_lines=log, tasks=held_row, ideas_path=no_ideas))
+        blocked("d. 今日の保留2件で候補が残っている",
+                run(day, daily, log_lines=log, ideas_path=ideas("i2.md", *marks[:2])), "今日の保留 2件・残りの候補 2件", *actions)
+        blocked("d. 候補が最初から0件で、記事も保留も無い（補充を求める）",
+                run(day, daily, tasks=none_row, ideas_path=no_ideas), "今日の保留 0件・残りの候補 0件", "researcher を起動して", *actions)
+        blocked("d. 3件のうち1件のURLが記録に無い",
+                run(day, daily, log_lines=log[:2], ideas_path=ideas("i3.md", *marks)), *actions)
+        blocked("d. URLの記録が前日の日付", run(day, daily, ideas_path=ideas("i3.md", *marks),
                 log_lines=log[:2] + ["- 2031-05-31 | %s | s1" % urls[2]]), *actions)
-        blocked("d. 同じ題材を3行", run(day, daily, reports=[skips[0]] * 3, log_lines=log), *actions)
-        blocked("d. URLの無い見送り行", run(day, daily, log_lines=log,
-                reports=["ARTICLE_SKIP slug=topic-%d 理由" % i for i in (1, 2, 3)]), *actions)
+        blocked("d. 3件のうち1件が前の日の保留", run(day, daily, log_lines=log,
+                ideas_path=ideas("iold.md", marks[0], marks[1], hold("2031-05-31", urls[2]))), *actions)
+        blocked("d. 3件のうち1件が手動の保留", run(day, daily, log_lines=log,
+                ideas_path=ideas("iman.md", marks[0], marks[1], hold(day, None))), *actions)
+        blocked("d. 廃止した見送り行（ARTICLE_SKIP）をレポートに3件", run(day, daily, log_lines=log,
+                reports=["ARTICLE_SKIP slug=topic-%d url=%s 理由" % (i + 1, u) for i, u in enumerate(urls)]), *actions)
 
         # e
         whisky_tag = '<scheduled-task name="whisky-routine" file="x">\nx\n</scheduled-task>'
@@ -891,6 +924,9 @@ def run_article_guard_cases(module):
         blocked("改修が題材の日だが、別の記事の改修だけ",
                 run("2031-06-04", revise_day, tasks=other_revise_row), *actions)
         blocked("新規記事が題材の日に改修だけ", run("2031-06-04", revise_day, tasks=new_row), *actions)
+        for label, path in (("候補あり", three_ideas), ("候補なし", no_ideas)):
+            blocked("CTR改修だけの日（%s）" % label,
+                    run("2031-06-04", revise_day, tasks=none_row, ideas_path=path), *actions)
     finally:
         if saved_host is not None:
             os.environ["CLAUDE_CODE_HOST_SESSION_ID"] = saved_host
@@ -1038,7 +1074,7 @@ def main():
         suffix = " — %s" % detail if (detail and not ok) else ""
         print("[%s] %s%s" % (status, description, suffix))
 
-    print("\n=== 記事なしで終わる紅茶の予約実行を1回止める（D-0369） ===")
+    print("\n=== 記事なしで終わる紅茶の予約実行を止める（D-0369・D-0374） ===")
     for description, ok, detail in run_article_guard_cases(module):
         total += 1
         status = "OK" if ok else "NG"

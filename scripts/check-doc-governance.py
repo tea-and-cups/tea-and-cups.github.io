@@ -437,6 +437,18 @@ def collect_post_slugs():
     return slugs
 
 
+def load_idea_mark_reader():
+    """候補の印の slug を読む関数を返す（書式の正本は rotate-today-tasks.py・D-0374）。読み込めなければ印なしとして扱う。"""
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "rotate_today_tasks", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotate-today-tasks.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.idea_mark_slug
+    except Exception:  # noqa: BLE001
+        return lambda line: None
+
+
 def check_ideas_unchecked_published_slugs():
     """docs/ideas.md「## ストック」節の各行のうち、実在する記事slugを含みながら
     [ ]（未チェック）のままの行を検知する（D-0105補足）。
@@ -460,6 +472,7 @@ def check_ideas_unchecked_published_slugs():
     if not os.path.isfile(IDEAS_MD):
         return []
     slugs = collect_post_slugs()
+    mark_slug = load_idea_mark_reader()
     lines = read_text(IDEAS_MD).split("\n")
     warnings = []
     in_stock = False
@@ -476,7 +489,9 @@ def check_ideas_unchecked_published_slugs():
             continue
         if stripped.endswith("<!-- 差別化参照 -->"):
             continue
-        hits = [s for s in slugs if s in line]
+        # 候補の印がある行は、印の slug だけで判定する（別の記事への言及では警告しない・D-0374）
+        marked = mark_slug(line)
+        hits = [s for s in slugs if (s == marked if marked else s in line)]
         if hits:
             warnings.append(
                 "【警告】（要確認・差別化目的の言及なら対応不要）docs/ideas.md %d行目、"

@@ -44,12 +44,31 @@ check-image-gen-needed-today.py（D-0078）・check-routine-due.py（D-0087）�
   - 処理の最後に必ず1行、`MONTHLY_NEXT: <最初の選べる未完了行>` か `MONTHLY_NONE` を出す
     （D-0273: 上限に数える改修［タグ [改修]/[改修+画像]・行のどこにも「（上限外）」が無い］の完了が
     REVISE_MONTHLY_CAP 件に達したら、その種類の未完了行を飛ばして残りの先頭を選び、
-    行末に「（改修上限 n/4・保留n行）」を添える。「（上限外）」の行・[新規記事執筆] の行・
-    [CTR改修] の行（title・description だけの変更・2026-11-01）は数えず、飛ばさない）
+    行末に「（改修上限 n/4・保留n行）」を添える。「（上限外）」の行・[新規記事執筆] の行は数えず、飛ばさない）
     （どの位置で終わっても出す。日次の題材選びに使う）
+  - [CTR改修] の行（title・description だけの変更）と、再開日前の保留の行は選ばない（D-0374）
+
+題材の候補（D-0374）:
+  MONTHLY_NEXT / MONTHLY_NONE の後に、`TOPIC_NEXT: <行>` を MONTHLY_NEXT と合わせて TOPIC_SHOWN 件まで出す。
+  並びは、今月節の残りの行 → ネタ帳（docs/ideas.md）の山の題材（山が近い順）→ ほかの題材（追加日の新しい順）。
+  ネタ帳の行は、補足欄の先頭に次の印がある「記事」の未完了行だけを見る:
+    【候補 slug=<slug> cat=<カテゴリ> 時期=通年】（時期は 通年 ／ YYYY-MM-DDから ／ 山YYYY-MM-DD の3つだけ）
+  候補にするのは、行に出典URLがあり、公開済みの記事・今月節の行と重ならず、時期が合う行。
+  山の題材は、山の56〜28日前だけ（28日の値と判定は publish-article.py の judge_publish_timing が正本）。
+  週3本の判定が必要な日（10〜12月）は、gift・seasons の新規記事の行だけを候補にする。
+  使える題材（今月節の新規記事の行＋ネタ帳の候補）が TOPIC_REFILL_MIN 本未満か、TOPIC_REFILL_SOFT 本未満で
+  直近 TOPIC_RECENT_DAYS 日以内に追加した記事の行が無いときは、MONTHLY_NEXT / MONTHLY_NONE の行末に
+  「（使える題材n本・補充要）」を添える（researcher の起動条件）。
+
+題材の保留（D-0374。見送りの理由は、この行だけに書く）:
+  python site/scripts/rotate-today-tasks.py --hold <slugかM番号> --until YYYY-MM-DD --url <今日読んだURL> --reason "足りない点を1行"
+    今月節かネタ帳の未完了の行に【保留 記録日→再開日 url=... 理由】を書き、次の候補を出す。再開日に候補へ戻る。
+    --until は翌日から HOLD_MAX_DAYS 日後まで。--url は data/webfetch-log.md の今日の行にあるものだけ。
+    --manual を付けると URL の確認を省く（サイトが落ちていて読めない行など）。終了時の検査の件数には数えない。
+    --dry-run・--tasks-file・--ideas-file・--date も使える。断ったときは何も書かず終了コード1。
 
 出力:
-  終了コードは0。退避先への書き込みに失敗した場合のみ1（tasks.md は書き換えない）。
+  終了コードは0。退避先への書き込みに失敗した場合と --hold を断った場合だけ1（tasks.md は書き換えない）。
 
 使い方:
   python site/scripts/rotate-today-tasks.py               # docs/tasks.md に対して実行
@@ -57,6 +76,7 @@ check-image-gen-needed-today.py（D-0078）・check-routine-due.py（D-0087）�
   python site/scripts/rotate-today-tasks.py --file <パス>  # 対象ファイルを差し替え
   検証用（省略時は従来どおり）:
     --tasks-file <パス>    対象ファイル（--file と同じ。両方あれば --tasks-file を優先）
+    --ideas-file <パス>    ネタ帳（既定 docs/ideas.md。--hold 以外では読むだけ）
     --archive-file <パス>  退避先（既定 docs/tasks-archive.md）
     --date YYYY-MM-DD      基準日（既定 実行日）
     --posts-dir <パス>     週3本の判定で数える記事の置き場（既定 site/src/content/posts）
@@ -74,6 +94,7 @@ check-image-gen-needed-today.py（D-0078）・check-routine-due.py（D-0087）�
 
 import calendar
 import datetime
+import importlib.util
 import io
 import os
 import re
@@ -100,7 +121,7 @@ MONTHLY_ID_RE = re.compile(r"\[(M-\d+)\]")
 # 「（上限外）」が無い行（後ろに「| …再公開完了…」が続いていても対象外）。
 # 「（上限外）」の行（安全・保存の助言の修正など）は数えず、飛ばしもしない。
 # [CTR改修]（月次の作業キューの title・description だけの変更・2026-11-01）はタグが REVISE_TAG_RE に
-# 当たらないため、印を付けなくても上限に数えず、上限に達しても飛ばさない（「改修」の直前が「[」でないため）。
+# 当たらないため上限に数えない。1日1本の枠を使わない追加の作業なので、MONTHLY_NEXT にも選ばない（D-0374）。
 REVISE_MONTHLY_CAP = 4
 REVISE_EXEMPT_SUFFIX = "（上限外）"
 REVISE_TAG_RE = re.compile(r"^- \[[ xX]\] (?:\[M-\d+\] )?\[(?:改修|改修\+画像)\]")
@@ -116,6 +137,27 @@ POSTS_DIR = os.path.join(ROOT, "site", "src", "content", "posts")
 FRONT_RE = re.compile(r"\A---\r?\n(.*?\r?\n)---\r?\n", re.S)
 NEW_ARTICLE_TAG_RE = re.compile(r"^- \[[ xX]\] (?:\[M-\d+\] )?\[新規記事執筆\]")
 QUOTA_ROW_CATEGORY_RE = re.compile(r"（[a-z0-9]+(?:-[a-z0-9]+)*・(?:category:\s*)?([a-z0-9-]+)）")
+
+# 題材の候補と保留（D-0374）
+IDEAS_MD = os.path.join(ROOT, "docs", "ideas.md")
+WEBFETCH_LOG = os.path.join(ROOT, "data", "webfetch-log.md")
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+STOCK_HEADING = "## ストック"
+CTR_TAG_RE = re.compile(r"^- \[[ xX]\] (?:\[M-\d+\] )?\[CTR改修\]")
+ROW_SLUG_RE = re.compile(r"（([a-z0-9]+(?:-[a-z0-9]+)*)・(?:category:\s*)?[a-z0-9-]+）")
+MONTH_ROW_HEAD_RE = re.compile(r"^(\s*- \[ \] (?:\[M-\d+\] )?(?:\[[^\]]+\] )?)")
+CANDIDATE_PREFIX = "【候補"
+CANDIDATE_RE = re.compile(
+    r"^【候補 slug=([a-z0-9]+(?:-[a-z0-9]+)*) cat=([a-z0-9-]+) "
+    r"時期=(?:(通年)|(\d{4}-\d{2}-\d{2})から|山(\d{4}-\d{2}-\d{2}))】")
+HOLD_RE = re.compile(r"【保留 (\d{4}-\d{2}-\d{2})→(\d{4}-\d{2}-\d{2}) (?:url=(\S+)|手動) ([^【】]*)】")
+WEBFETCH_LOG_ENTRY_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) \| (\S+) \| ")
+HOLD_MAX_DAYS = 92       # 再開日は翌日からこの日数後まで
+TOPIC_SHOWN = 3          # MONTHLY_NEXT と TOPIC_NEXT の合計
+TOPIC_PEAK_LEAD_MAX = 56  # 山の題材を候補にする最も早い日（strategy.md の6〜8週前）
+TOPIC_REFILL_MIN = 3     # 使える題材がこれ未満なら必ず補充要
+TOPIC_REFILL_SOFT = 7    # これ未満で、直近に追加した記事の行も無ければ補充要
+TOPIC_RECENT_DAYS = 3
 
 ARCHIVE_HEADER = (
     "# tasks-archive.md — tasks.md「今日」欄の削除行アーカイブ（自動生成・参照専用）\n"
@@ -257,7 +299,7 @@ def find_month_section(lines):
 
 def complete_monthly_ids(lines, ids):
     """今月節の、ids に含まれるIDを持つ未完了行を [x] にする（lines をその場で書き換える）。
-    戻り値は (完了にしたID, 今月節に未完了行として見つからなかったID)。
+    戻り値は (完了にしたID, 今月節に見つからなかったID)。公開時に既に [x] になっている行のIDは、どちらにも入れない。
     """
     section = find_month_section(lines)
     done, missing = [], []
@@ -271,7 +313,11 @@ def complete_monthly_ids(lines, ids):
                     lines[i] = lines[i].replace("- [ ]", "- [x]", 1)
                     hit = True
                     break
-        (done if hit else missing).append(mid)
+        if hit:
+            done.append(mid)
+        elif not (section and any(is_checked_line(line) and mid in MONTHLY_ID_RE.findall(line)
+                                  for line in lines[section[0] + 1:section[1]])):
+            missing.append(mid)
     return done, missing
 
 
@@ -427,62 +473,301 @@ def quota_row_category(stripped):
     return found[-1] if found else None
 
 
-def monthly_next_line(lines, quota_required=False):
-    """今月節から MONTHLY_NEXT（最初の選べる未完了行）か MONTHLY_NONE を返す（D-0273）。
-    上限に数える改修の完了が REVISE_MONTHLY_CAP 件に達したら、上限に数える改修の未完了行を
-    飛ばし、残りの先頭を返す。その場合は行末に「（改修上限 n/4・保留n行）」を添える。
-    quota_required（今日 gift・seasons の新規記事を出さないと週3本に届かない日・GD-0043）のときは、
+def is_held(stripped, today):
+    """再開日前の保留の行か（再開日の当日から候補に戻る・D-0374）。"""
+    m = HOLD_RE.search(stripped)
+    return bool(m) and today < m.group(2)
+
+
+def month_rows(lines, quota_required=False, today=None):
+    """今月節の選べる未完了行（上から順）と、行末に添える注記を返す（D-0273・GD-0043・D-0374）。
+    [CTR改修] の行と、再開日前の保留の行は選ばない。
+    上限に数える改修の完了が REVISE_MONTHLY_CAP 件に達したら、上限に数える改修の未完了行も選ばず、
+    注記「（改修上限 n/4・保留n行）」を返す。
+    quota_required（今日 gift・seasons の新規記事を出さないと週3本に届かない日）のときは、
     改修の行（[改修]・[改修+画像]）を上限外も含めてすべて選ばず、gift・seasons の
-    [新規記事執筆] の行だけを選ぶ（無ければ MONTHLY_NONE）。行末に「（週3本のため改修保留n行）」を添える。
+    [新規記事執筆] の行だけを選び、注記「（週3本のため改修保留n行）」を返す。
     """
-    if quota_required:
-        return _monthly_next_quota_line(lines)
+    today = today or jst_today()
     section = find_month_section(lines) if lines else None
     candidates = []
     done_count = 0
     if section:
-        start, end = section
-        for i in range(start + 1, end):
-            stripped = lines[i].strip()
+        for line in lines[section[0] + 1:section[1]]:
+            stripped = line.strip()
             if is_checked_line(stripped):
                 if is_capped_revise(stripped):
                     done_count += 1
-            elif stripped.startswith("- [ ]"):
+            elif stripped.startswith("- [ ]") and not CTR_TAG_RE.match(stripped):
                 candidates.append(stripped)
-
-    capped = done_count >= REVISE_MONTHLY_CAP
-    held = 0
-    chosen = None
-    for stripped in candidates:
-        if capped and is_capped_revise(stripped):
-            held += 1
-        elif chosen is None:
-            chosen = stripped
-    note = "（改修上限 %d/%d・保留%d行）" % (done_count, REVISE_MONTHLY_CAP, held) if capped else ""
-    if chosen is not None:
-        return "MONTHLY_NEXT: %s%s" % (chosen, note)
-    return "MONTHLY_NONE%s" % note
+    if quota_required:
+        held = sum(1 for s in candidates if REVISE_TAG_RE.match(s))
+        rows = [s for s in candidates if NEW_ARTICLE_TAG_RE.match(s) and quota_row_category(s) in QUOTA_CATEGORIES]
+        note = "（週3本のため改修保留%d行）" % held
+    else:
+        capped = done_count >= REVISE_MONTHLY_CAP
+        held = sum(1 for s in candidates if is_capped_revise(s)) if capped else 0
+        rows = [s for s in candidates if not (capped and is_capped_revise(s))]
+        note = "（改修上限 %d/%d・保留%d行）" % (done_count, REVISE_MONTHLY_CAP, held) if capped else ""
+    return [s for s in rows if not is_held(s, today)], note
 
 
-def _monthly_next_quota_line(lines):
-    section = find_month_section(lines) if lines else None
-    chosen = None
-    held = 0
+def monthly_next_line(lines, quota_required=False, today=None, extra=""):
+    """今月節から MONTHLY_NEXT（最初の選べる行）か MONTHLY_NONE を返す。選び方は month_rows。extra は行末に足す注記。"""
+    rows, note = month_rows(lines, quota_required, today)
+    if rows:
+        return "MONTHLY_NEXT: %s%s%s" % (rows[0], note, extra)
+    return "MONTHLY_NONE%s%s" % (note, extra)
+
+
+def _load_script(filename):
+    spec = importlib.util.spec_from_file_location(
+        os.path.splitext(filename)[0].replace("-", "_"), os.path.join(SCRIPTS_DIR, filename))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def stock_indexes(lines):
+    """ideas.md「## ストック」節の、チェックボックス付きの行の番号（0始まり）を返す。"""
+    found, inside = [], False
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            inside = stripped == STOCK_HEADING
+        elif inside and stripped.startswith(("- [ ]", "- [x]", "- [X]")):
+            found.append(i)
+    return found
+
+
+def parse_idea(line):
+    """ネタ帳の1行を読む。欄が足りなければ None。mark は候補の印（無い・読めないときは None）。"""
+    parts = [p.strip() for p in line.strip().split(" | ")]
+    if len(parts) < 5:
+        return None
+    m = CANDIDATE_RE.match(parts[3])
+    return {"row": line.strip(), "title": parts[0][5:].strip(), "kind": parts[1], "added": parts[-1],
+            "done": is_checked_line(line), "marked": parts[3].startswith(CANDIDATE_PREFIX),
+            "mark": m.groups() if m else None}
+
+
+def idea_mark_slug(line):
+    """ネタ帳の行の候補の印にある slug を返す。印が無ければ None（prune-used-ideas.py・check-doc-governance.py が使う）。"""
+    idea = parse_idea(line)
+    return idea["mark"][0] if idea and idea["mark"] else None
+
+
+def _to_date(text):
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def idea_candidates(ideas_lines, month_lines, today, quota_required=False, posts_dir=None):
+    """ネタ帳の候補を並べて返す（D-0374）。戻り値: (行のリスト, 印が読めない行のリスト)。条件と並びは docstring 参照。"""
+    day = datetime.date.fromisoformat(today)
+    duplicate = _load_script("check-topic-duplicate.py")
+    duplicate.POSTS_DIR = posts_dir or POSTS_DIR
+    posts = duplicate.load_existing_posts()
+    categories = _load_script("check-article-portability.py").load_category_slugs()
+    section = find_month_section(month_lines) if month_lines else None
+    month_slugs = set()
     if section:
-        start, end = section
-        for i in range(start + 1, end):
-            stripped = lines[i].strip()
-            if not stripped.startswith("- [ ]"):
+        for line in month_lines[section[0] + 1:section[1]]:
+            month_slugs.update(ROW_SLUG_RE.findall(line)[-1:])
+    timing = None
+    peaks, others, unreadable = [], [], []
+    for i in stock_indexes(ideas_lines):
+        idea = parse_idea(ideas_lines[i])
+        if idea is None or idea["done"] or not idea["marked"]:
+            continue
+        slug, category, _all_year, start, peak = idea["mark"] or (None,) * 5
+        if slug is None or category not in categories or any(d and not _to_date(d) for d in (start, peak)):
+            unreadable.append(idea["row"])
+            continue
+        if not idea["kind"].startswith("記事") or "http" not in HOLD_RE.sub("", idea["row"]) or is_held(idea["row"], today):
+            continue
+        if quota_required and category not in QUOTA_CATEGORIES:
+            continue
+        if start and today < start:
+            continue
+        if peak:
+            peak_day = _to_date(peak)
+            if not 0 <= (peak_day - day).days <= TOPIC_PEAK_LEAD_MAX:
                 continue
-            if REVISE_TAG_RE.match(stripped):
-                held += 1
-            elif (chosen is None and NEW_ARTICLE_TAG_RE.match(stripped)
-                  and quota_row_category(stripped) in QUOTA_CATEGORIES):
-                chosen = stripped
-    note = "（週3本のため改修保留%d行）" % held
-    if chosen is not None:
-        return "MONTHLY_NEXT: %s%s" % (chosen, note)
-    return "MONTHLY_NONE%s" % note
+            timing = timing or _load_script("publish-article.py")
+            if timing.judge_publish_timing([(peak_day.month, peak_day.day)], day)[0] == "ng":
+                continue
+        if slug in month_slugs or any(duplicate.judge_candidate(c, posts)[0] == "DUPLICATE" for c in (slug, idea["title"])):
+            continue
+        if peak:
+            peaks.append((peak, idea["row"]))
+        else:
+            others.append((idea["added"], idea["row"]))
+    peaks.sort(key=lambda x: x[0])
+    others.sort(key=lambda x: x[0], reverse=True)
+    return [row for _key, row in peaks + others], unreadable
+
+
+def topic_state(month_lines, ideas_lines, today, quota_required=False, posts_dir=None):
+    """今日の題材の候補をまとめて返す（D-0374。終了時の検査 stop-hook-check.py も使う）。
+    戻り値: dict(rows=候補の行［今月節→ネタ帳］, usable=使える題材の数, refill=補充要か, unreadable=印が読めない行)。
+    """
+    month, _note = month_rows(month_lines, quota_required, today)
+    ideas, unreadable = idea_candidates(ideas_lines, month_lines, today, quota_required, posts_dir)
+    usable = sum(1 for s in month if NEW_ARTICLE_TAG_RE.match(s)) + len(ideas)
+    day = datetime.date.fromisoformat(today)
+    recent = False
+    for i in stock_indexes(ideas_lines):
+        idea = parse_idea(ideas_lines[i])
+        added = _to_date(idea["added"]) if idea and idea["kind"].startswith("記事") else None
+        recent = recent or bool(added and 0 <= (day - added).days <= TOPIC_RECENT_DAYS)
+    refill = usable < TOPIC_REFILL_MIN or (usable < TOPIC_REFILL_SOFT and not recent)
+    return {"rows": month + ideas, "month": len(month), "usable": usable, "refill": refill, "unreadable": unreadable}
+
+
+def topic_lines(month_lines, ideas_lines, today, quota_required=False, posts_dir=None):
+    """開始時に出す MONTHLY_NEXT / MONTHLY_NONE と TOPIC_NEXT の行を返す（D-0374）。
+    候補の判定に失敗しても MONTHLY_NEXT / MONTHLY_NONE は必ず返し、エラーの1行を添える。
+    """
+    try:
+        state = topic_state(month_lines, ideas_lines, today, quota_required, posts_dir)
+    except Exception as e:  # noqa: BLE001
+        return [monthly_next_line(month_lines, quota_required, today),
+                "【エラー】ネタ帳の候補の判定に失敗しました: %s" % e]
+    extra = "（使える題材%d本・補充要）" % state["usable"] if state["refill"] else ""
+    out = [monthly_next_line(month_lines, quota_required, today, extra)]
+    first = 1 if state["month"] else 0
+    out += ["TOPIC_NEXT: %s" % row for row in state["rows"][first:TOPIC_SHOWN]]
+    if state["unreadable"]:
+        out.append("【注意】ideas.md の候補の印が読めない行が%d件あります（書き方は rotate-today-tasks.py の docstring）: %s"
+                   % (len(state["unreadable"]), " ／ ".join(r[:50] for r in state["unreadable"])))
+    return out
+
+
+def fetched_urls(date_text, log_path=None):
+    """data/webfetch-log.md の date_text の行にある URL の集合を返す。読めなければ空。"""
+    found = set()
+    try:
+        with io.open(log_path or WEBFETCH_LOG, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                entry = WEBFETCH_LOG_ENTRY_RE.match(line)
+                if entry and entry.group(1) == date_text:
+                    found.add(entry.group(2))
+    except OSError:
+        pass
+    return found
+
+
+def count_holds_on(month_lines, ideas_lines, date_text, log_path=None):
+    """date_text に記録した保留の行の数（D-0374）。その日に WebFetch で読んだ URL がある行だけを数える（手動は数えない）。"""
+    fetched = fetched_urls(date_text, log_path)
+    section = find_month_section(month_lines) if month_lines else None
+    rows = month_lines[section[0] + 1:section[1]] if section else []
+    rows = [r for r in rows if r.strip().startswith("- [ ]")] + [ideas_lines[i] for i in stock_indexes(ideas_lines)]
+    holds = [HOLD_RE.search(r) for r in rows]
+    return sum(1 for m in holds if m and m.group(1) == date_text and m.group(3) in fetched)
+
+
+def complete_monthly_slug(lines, slug):
+    """今月節の、行末の「（slug・カテゴリ）」が slug と同じ [新規記事執筆] の未完了行を [x] にする
+    （lines をその場で書き換える。publish-article.py が新規公開の直後に使う・D-0374）。完了にした行数を返す。
+    """
+    section = find_month_section(lines)
+    count = 0
+    if section:
+        for i in range(section[0] + 1, section[1]):
+            stripped = lines[i].strip()
+            if (stripped.startswith("- [ ]") and NEW_ARTICLE_TAG_RE.match(stripped)
+                    and ROW_SLUG_RE.findall(stripped)[-1:] == [slug]):
+                lines[i] = lines[i].replace("- [ ]", "- [x]", 1)
+                count += 1
+    return count
+
+
+def find_hold_row(target, month_lines, ideas_lines):
+    """--hold の対象の行を探す。戻り値: ("tasks"か"ideas", 行番号)。1行に決まらなければ ValueError。"""
+    section = find_month_section(month_lines)
+    month = [(i, month_lines[i].strip()) for i in range(section[0] + 1, section[1])] if section else []
+    month = [(i, s) for i, s in month if s.startswith("- [ ]") and not CTR_TAG_RE.match(s)]
+    if re.match(r"^M-\d+$", target):
+        hits = [("tasks", i) for i, s in month if target in MONTHLY_ID_RE.findall(s)[:1]]
+    else:
+        hits = [("tasks", i) for i, s in month if ROW_SLUG_RE.findall(s)[-1:] == [target]]
+        hits += [("ideas", i) for i in stock_indexes(ideas_lines)
+                 if not is_checked_line(ideas_lines[i]) and idea_mark_slug(ideas_lines[i]) == target]
+        if not hits:  # 1行に複数の記事がある改修の行
+            token = re.compile(r"(?<![a-z0-9-])%s(?![a-z0-9-])" % re.escape(target))
+            hits = [("tasks", i) for i, s in month if REVISE_TAG_RE.match(s) and token.search(s)]
+    if len(hits) != 1:
+        raise ValueError("対象の未完了の行が%d件のため決められません: %s" % (len(hits), target))
+    return hits[0]
+
+
+def hold_row(line, kind, mark):
+    """行に保留の印を付けて返す（前の保留の印は置き換える）。位置は、今月節ではタグの直後、ネタ帳では候補の印の直後。"""
+    line = HOLD_RE.sub("", line, count=1)
+    if kind == "tasks":
+        at = MONTH_ROW_HEAD_RE.match(line).end()
+    else:
+        at = line.index("】", line.index(CANDIDATE_PREFIX)) + 1
+    return line[:at] + mark + line[at:]
+
+
+def check_hold_args(until, url, reason, manual, today):
+    """--hold の引数の誤りを返す。問題が無ければ None。"""
+    until_day, day = _to_date(until or ""), datetime.date.fromisoformat(today)
+    if until_day is None or not 1 <= (until_day - day).days <= HOLD_MAX_DAYS:
+        return "--until は %s から %s までの日付（YYYY-MM-DD）にしてください" % (
+            day + datetime.timedelta(days=1), day + datetime.timedelta(days=HOLD_MAX_DAYS))
+    if not reason or not reason.strip():
+        return "--reason に足りない点を1行で書いてください"
+    banned = ["【", "】", "|", "\n", "\r", "[M-", REVISE_EXEMPT_SUFFIX]
+    banned += list(_load_script("check-doc-governance.py").IDEAS_FORBIDDEN_WORDS)
+    hits = [w for w in banned if w in reason]
+    if hits:
+        return "--reason に使えない文字があります: %s" % "・".join(repr(w) for w in hits)
+    if manual:
+        return "--manual と --url は同時に使えません" if url else None
+    if not url:
+        return "--url に今日読んだページを書いてください（サイトが落ちていて読めないときだけ --manual）"
+    if url not in fetched_urls(today):
+        return "この URL は data/webfetch-log.md の今日（%s）の行にありません: %s" % (today, url)
+    return None
+
+
+def run_hold():
+    """--hold: 題材の行に保留の印を書き、次の候補を出す（D-0374）。断ったときは何も書かず 1 を返す。"""
+    today = get_arg("--date") or jst_today()
+    target = get_arg("--hold")
+    until, url, reason, manual = get_arg("--until"), get_arg("--url"), get_arg("--reason"), "--manual" in sys.argv
+    paths = {"tasks": get_arg("--tasks-file") or get_arg("--file") or TASKS_MD, "ideas": get_arg("--ideas-file") or IDEAS_MD}
+    try:
+        error = check_hold_args(until, url, reason, manual, today)
+        if error:
+            raise ValueError(error)
+        if not target:
+            raise ValueError("--hold に slug か M番号を書いてください")
+        texts = {}
+        for kind, path in paths.items():
+            with io.open(path, encoding="utf-8", newline="") as f:  # 改行コードを変えない
+                texts[kind] = f.read()
+        lines = {kind: text.split("\n") for kind, text in texts.items()}
+        kind, index = find_hold_row(target, lines["tasks"], lines["ideas"])
+    except (ValueError, OSError) as e:
+        print("保留にできません: %s" % e)
+        return 1
+    mark = "【保留 %s→%s %s %s】" % (today, until, "手動" if manual else "url=" + url, reason.strip())
+    lines[kind][index] = hold_row(lines[kind][index], kind, mark)
+    if "--dry-run" not in sys.argv:
+        with io.open(paths[kind], "w", encoding="utf-8", newline="") as f:
+            f.write("\n".join(lines[kind]))
+    print("保留にしました（%s %d行目）: %s" % (os.path.basename(paths[kind]), index + 1, lines[kind][index].strip()))
+    print("今日節に写した同じ題材の行があれば消し、次の題材へ進んでください。")
+    for line in topic_lines(lines["tasks"], lines["ideas"], today, print_category_quota(), get_arg("--posts-dir")):
+        print(line)
+    return 0
 
 
 def get_arg(name):
@@ -497,7 +782,10 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    # どの位置で終わっても、最後に MONTHLY_NEXT / MONTHLY_NONE を1行だけ出す。
+    if "--hold" in sys.argv:
+        sys.exit(run_hold())
+
+    # どの位置で終わっても、最後に MONTHLY_NEXT / MONTHLY_NONE と TOPIC_NEXT を出す。
     # state["lines"] は「最後にファイルへ反映された（dry-runなら反映されるはずの）内容」。
     state = {"lines": None}
     code = 0
@@ -505,7 +793,11 @@ def main():
         code = run(state)
     finally:
         quota_required = print_category_quota()
-        print(monthly_next_line(state["lines"], quota_required))
+        ideas_path = get_arg("--ideas-file") or IDEAS_MD
+        ideas_lines = read_text(ideas_path).split("\n") if os.path.isfile(ideas_path) else []
+        for line in topic_lines(state["lines"] or [], ideas_lines, get_arg("--date") or jst_today(),
+                                quota_required, get_arg("--posts-dir")):
+            print(line)
     sys.exit(code)
 
 

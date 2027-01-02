@@ -27,6 +27,9 @@ r"""docs/ideas.md の「## ストック」節から記事化済み行を「## �
       類似度判定は行わない（誤検出でネタ帳が勝手に減る方が損害が大きいため）。
       slugをネタ帳行に書き足さなくても検出できるようにするための経路。
 
+  候補の印（【候補 slug=... cat=... 時期=...】・D-0374）がある行は、(a)(b) を使わず、印の slug が
+  公開済みの記事にあるかだけで判定する（補足欄で別の記事の slug に触れただけでは移さない）。
+
   (a)(b)いずれの経路も、行が「- [ ]」または「- [x]」のいずれか（チェックボックス
       付きのストック行であること）を条件とし、チェックボックスの状態（[ ]/[x]）
       そのものは判定に使わない（D-0226/L010再発）。公開済み記事と一致した時点で
@@ -47,9 +50,11 @@ r"""docs/ideas.md の「## ストック」節から記事化済み行を「## �
   python site/scripts/prune-used-ideas.py [--dry-run]
 
 --dry-run 指定時は変更を書き込まず、移動対象行・削除対象行を一覧表示するのみ。
+新規記事の公開時は、publish-article.py が prune() を呼ぶため手で実行しなくてよい（D-0374）。
 """
 
 import glob
+import importlib.util
 import io
 import os
 import re
@@ -131,6 +136,15 @@ def find_own_slug(line, slugs):
         if idx > 0 and line[idx - 1] in (u"（", "("):
             return s
     return matches[0]
+
+
+def _mark_slug_reader():
+    """候補の印の slug を読む関数を返す（書式の正本は rotate-today-tasks.py）。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rotate-today-tasks.py")
+    spec = importlib.util.spec_from_file_location("rotate_today_tasks", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.idea_mark_slug
 
 
 def build_used_line(line, slug):
@@ -229,11 +243,16 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    dry_run = "--dry-run" in sys.argv[1:]
+    prune("--dry-run" in sys.argv[1:])
 
+
+def prune(dry_run=False, ideas_path=None):
+    """ストック節の使用済みの行を退避し、移した slug のリストを返す（dry_run では書き込まない）。"""
+    ideas_path = ideas_path or IDEAS_MD
     slugs = collect_slugs()
     title_map = collect_slug_titles()
-    text = read_text(IDEAS_MD)
+    mark_slug = _mark_slug_reader()
+    text = read_text(ideas_path)
     lines = text.split("\n")
     stock_start, stock_end, used_start, used_end = split_sections(lines)
 
@@ -247,7 +266,11 @@ def main():
         # 退避されないため、他記事への言及（例:「既存の◯◯記事(slug)とは別に」）
         # だけでは誤って退避されない。
         if stripped[:5].lower() in ("- [x]", "- [ ]"):
-            slug = find_own_slug(line, slugs) or find_own_title_slug(line, title_map)
+            marked = mark_slug(line)
+            if marked:
+                slug = marked if marked in slugs else None
+            else:
+                slug = find_own_slug(line, slugs) or find_own_title_slug(line, title_map)
             if slug:
                 to_move.append((line, slug))
                 continue
@@ -279,11 +302,11 @@ def main():
                 print(u"  日付=%s : %s" % (day, line.strip()))
         else:
             print(u"使用済み節からの削除: なし（移動後 %d件で%d件以内）" % (len(combined_used), USED_KEEP))
-        return
+        return [slug for _line, slug in to_move]
 
     if not to_move and not dropped:
         print(u"変更なし（移動対象・削除対象ともになし）")
-        return
+        return []
 
     new_lines = (
         lines[:stock_start + 1]
@@ -293,10 +316,11 @@ def main():
         + combined_used
         + lines[used_end:]
     )
-    write_text(IDEAS_MD, "\n".join(new_lines))
+    write_text(ideas_path, "\n".join(new_lines))
     print(u"移動: %d件、使用済み節から削除: %d件、使用済み節の現在件数: %d件" % (
         len(to_move), len(dropped), len(combined_used)
     ))
+    return [slug for _line, slug in to_move]
 
 
 if __name__ == "__main__":

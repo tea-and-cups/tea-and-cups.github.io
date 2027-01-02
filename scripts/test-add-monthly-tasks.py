@@ -275,7 +275,7 @@ def run_adopt_cases(module, rotate, root):
                     next_line.startswith("MONTHLY_NEXT: - [ ] [M-9] ") and "（改修上限 4/4・保留2行）" in next_line,
                     next_line))
 
-    # CTR改修（2026-11-01）: 印が無くても上限に数えず、上限到達の月でも飛ばさない
+    # CTR改修: 印が無くても上限に数えない。1日1本の枠を使わないため MONTHLY_NEXT には選ばない（D-0374）
     ctr_audit = os.path.join(root, "audit-ctr.md")
     _write(ctr_audit, _audit(QUEUE_ROWS_CTR))
     _write(tasks, _tasks(rows=capped_rows))
@@ -285,14 +285,14 @@ def run_adopt_cases(module, rotate, root):
     rows = _month_section(rotate, "\n".join(lines))
     next_line = rotate.monthly_next_line(lines)
     results.append(("2-k2. 上限到達（4/4）の月に CTR改修（M-24）を採用 → 今月節の末尾に入り、保留の改修を飛ばして"
-                    "M-9 の次に選ばれる（上限に数える行ではない）",
+                    "M-9 が選ばれる（上限に数える行ではない）",
                     code == 0 and rows[-1] == "- [ ] [M-24] [CTR改修] title に比較の基準を先に出す（ctr-target・teaware）"
                     and not rotate.is_capped_revise(rows[-1]) and next_line.startswith("MONTHLY_NEXT: - [ ] [M-9] "),
                     next_line))
     lines = [line.replace("- [ ] [M-9]", "- [x] [M-9]") if line.startswith("- [ ] [M-9]") else line for line in lines]
     next_line = rotate.monthly_next_line(lines)
-    results.append(("2-k3. 新規記事の完了後は CTR改修（M-24）が選ばれる（上限 4/4 でも飛ばさない）",
-                    next_line.startswith("MONTHLY_NEXT: - [ ] [M-24] [CTR改修] ") and "（改修上限 4/4・保留2行）" in next_line,
+    results.append(("2-k3. 新規記事の完了後も CTR改修（M-24）は選ばれず、MONTHLY_NONE になる（D-0374）",
+                    next_line == "MONTHLY_NONE（改修上限 4/4・保留2行）",
                     next_line))
     lines = [line.replace("- [ ] [M-24]", "- [x] [M-24]") if line.startswith("- [ ] [M-24]") else line for line in lines]
     results.append(("2-k4. CTR改修の完了は改修の上限に数えない（4/4 のまま）",

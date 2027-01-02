@@ -103,6 +103,8 @@ def main():
         pa.posts_head_problem = lambda slug: None
         pa.mark_daily_session = lambda: None
         pa.today_jst = lambda: AFTER
+        topic_calls = []  # 題材の片付け（D-0374）は本物の docs/ を書き換えるため、呼ばれたことだけを記録する
+        pa.complete_topic = lambda slug, drink: topic_calls.append(slug) or ["  題材の片付け（ダミー）"]
 
         def reset(draft_text, post_text=None):
             """下書き・公開済み・台帳を作り直し、git の控えを空にする。"""
@@ -162,6 +164,8 @@ def main():
               rc == 0 and held not in text and os.path.exists(post) and any(c[0] == "add" for c in git_calls), text)
         rc, text = publish()
         check("新規・published 化の後の再実行も、同じ記録で通る", rc == 0 and held not in text, text)
+        check("題材の片付けは、新規公開が成功したときだけ呼ぶ（行なし・--dry-run では呼ばない・D-0374）",
+              topic_calls == [SLUG, SLUG], repr(topic_calls))
 
         reset(revised, old_post)
         rc, text = revise()
@@ -179,6 +183,7 @@ def main():
         rc, text = revise()
         check("改修・本番・記録あり → 終了コード0・コピーまで進む",
               rc == 0 and held not in text and "1行目を直しました。" in pa.read_text(post), text)
+        check("題材の片付けは --revise では呼ばない（D-0374）", topic_calls == [SLUG, SLUG], repr(topic_calls))
         reset(revised.replace("ダミーの記事", "説明文だけ変更").replace("を直しました", "です"), old_post)
         rc, text = revise()
         check("改修・本番・description だけの変更も審査の対象", rc == 1 and held in text, text)

@@ -8,6 +8,7 @@ r"""10〜12月の gift・seasons 週3本の判定（GD-0007・GD-0043）と、�
      （CATEGORY_QUOTA_REQUIRED／OK の行と、MONTHLY_NEXT が改修の行を選ばないこと）
   3. publish-article.py の check_category_quota（新規公開・--revise の通す/止める）と --today の取り扱い
   3-2. 紅茶以外の飲みものの記事は、止まらず、数えられないこと（D-0362）
+  3-3. 題材の候補（TOPIC_NEXT・補充要）・保留（--hold）・公開後の片付け（D-0374）。写しだけを使う
   4. check-fact-source.py の型8（「YYYY年M月執筆」を含む節は通り、年月が無い節は止まる）
 最後に参考として、本物の公開記事で 2026-10-13〜10-18 の各日の判定を表示する（読み取りのみ・合否に使わない）。
 
@@ -15,6 +16,7 @@ r"""10〜12月の gift・seasons 週3本の判定（GD-0007・GD-0043）と、�
   python site/scripts/test-category-quota.py
 """
 
+import contextlib
 import importlib.util
 import io
 import os
@@ -127,11 +129,19 @@ TASKS = (
     "- [ ] [M-3] [新規記事執筆] howto の新規（new-howto・how-to）\n"
     "{gift}\n## バックログ\n"
 )
+IDEAS = "# ideas.md\n\n## ストック\n%s\n## 使用済み・見送り（直近のみ）\n"
 GIFT_ROW = "- [ ] [M-4] [新規記事執筆] ギフトの新規（new-gift・gift）\n"
+
+
+def monthly_line(lines):
+    """出力のうち MONTHLY_NEXT / MONTHLY_NONE の行（この後に TOPIC_NEXT が続く・D-0374）。"""
+    return ([l for l in lines if l.startswith("MONTHLY_")] or [""])[-1]
 
 
 def group_cli(tmp):
     print("--- 2. rotate-today-tasks.py の出力 ---")
+    ideas = os.path.join(tmp, "ideas-empty.md")
+    write(ideas, IDEAS % "")
     for label, day, n, with_gift_row, want_first in [
         ("必要な日・gift 新規の行あり → その行を選び、改修を保留と数える", WEEK["fri"], 0, True, "MONTHLY_NEXT: - [ ] [M-4]"),
         ("必要な日・gift・seasons の新規の行なし → MONTHLY_NONE", WEEK["fri"], 0, False, "MONTHLY_NONE"),
@@ -139,8 +149,9 @@ def group_cli(tmp):
     ]:
         tasks = os.path.join(tmp, "tasks-%s-%s.md" % (day, with_gift_row))
         write(tasks, TASKS.format(d=day, m=day[:7], gift=GIFT_ROW if with_gift_row else ""))
-        lines = run_rotate(["--dry-run", "--date", day, "--posts-dir", build_posts(tmp, n), "--tasks-file", tasks])
-        last = lines[-1] if lines else ""
+        lines = run_rotate(["--dry-run", "--date", day, "--posts-dir", build_posts(tmp, n), "--tasks-file", tasks,
+                            "--ideas-file", ideas])
+        last = monthly_line(lines)
         check(label, last.startswith(want_first), last)
         if "必要な日" in label:
             check("  └ REQUIRED の行が先頭側に出る", any(l.startswith("CATEGORY_QUOTA_REQUIRED 今週 0/3・残り3日") for l in lines), repr(lines))
@@ -152,9 +163,10 @@ def group_cli(tmp):
             check("  └ 改修保留の注記が付かない", "改修保留" not in last, last)
     tasks = os.path.join(tmp, "tasks-before.md")
     write(tasks, TASKS.format(d="2026-09-30", m="2026-09", gift=GIFT_ROW))
-    lines = run_rotate(["--dry-run", "--date", "2026-09-30", "--posts-dir", build_posts(tmp, 0), "--tasks-file", tasks])
+    lines = run_rotate(["--dry-run", "--date", "2026-09-30", "--posts-dir", build_posts(tmp, 0), "--tasks-file", tasks,
+                        "--ideas-file", ideas])
     check("10月より前は CATEGORY_QUOTA の行を出さず、従来どおり先頭の改修",
-          not any(l.startswith("CATEGORY_QUOTA") for l in lines) and lines[-1].startswith("MONTHLY_NEXT: - [ ] [M-1]"),
+          not any(l.startswith("CATEGORY_QUOTA") for l in lines) and monthly_line(lines).startswith("MONTHLY_NEXT: - [ ] [M-1]"),
           repr(lines))
     # 改修の月上限（D-0273）との併用: 上限に達していても、必要な日は gift・seasons の新規だけを選ぶ
     check("quota_required=False の既定は従来の関数どおり（引数なしで呼べる）",
@@ -242,6 +254,139 @@ def group_other_drinks(rot, pub, tmp):
           and pub.read_drink(os.path.join(posts, "tea1.md")) is None)
 
 
+def idea(slug, when, added="2031-05-01", cat="how-to", title=None, url=" https://example.invalid/a", kind="記事(入門)", hold=""):
+    return "- [ ] %s | %s | 検索 | 【候補 slug=%s cat=%s 時期=%s】%s補足%s | %s\n" % (
+        title or "題材 " + slug, kind, slug, cat, when, hold, url, added)
+
+
+def group_topics(rot, pub, tmp):
+    print("--- 3-3. 題材の候補・保留・公開後の片付け（D-0374）---")
+    posts = os.path.join(tmp, "posts-topics")
+    os.makedirs(posts)
+    article(posts, "pub-slug", "2031-01-01", "how-to")
+    tasks, ideas, log = (os.path.join(tmp, n) for n in ("t-topics.md", "i-topics.md", "log-topics.md"))
+    base = "# tasks.md\n\n## 今日\n<!-- date: 2031-05-10 -->\n\n## 今月\n<!-- month: 2031-05 -->\n%s\n## バックログ\n"
+    day = "2031-05-10"
+
+    def run(month="", stock="", date=day):
+        write(tasks, base % month)
+        write(ideas, IDEAS % stock)
+        return run_rotate(["--dry-run", "--date", date, "--posts-dir", posts, "--tasks-file", tasks, "--ideas-file", ideas])
+
+    def slugs(lines):
+        return [l.split("slug=")[1].split(" ")[0] for l in lines if l.startswith("TOPIC_NEXT") and "slug=" in l]
+
+    new = "- [ ] [M-%d] [新規記事執筆] 題材（new-%d・how-to）\n"
+    ctr = "- [ ] [M-9] [CTR改修] title の変更（pub-slug・how-to）\n"
+    out = run(ctr + "".join(new % (i, i) for i in (1, 2, 3, 4)), idea("a", "通年"))
+    check("今月節が4行 → 合計3件・CTR改修は出ない", monthly_line(out).startswith("MONTHLY_NEXT: - [ ] [M-1]")
+          and len([l for l in out if l.startswith("TOPIC_NEXT")]) == 2 and not any("CTR改修" in l for l in out), repr(out))
+    stock = (idea("old", "通年", "2031-04-01") + idea("newer", "通年", "2031-05-09") + idea("far", "山2031-07-06")
+             + idea("edge", "山2031-07-05", cat="seasons") + idea("near", "山2031-06-07", cat="seasons")
+             + idea("soon", "山2031-06-06", cat="seasons") + idea("later", "2031-05-11から") + idea("start", "2031-05-10から", "2031-05-08"))
+    out = run(stock=stock)
+    check("並びは山の近い順 → 追加日の新しい順（山は56〜28日前だけ）", slugs(out) == ["near", "edge", "newer"], repr(out))
+    out = run(stock=idea("pub-slug", "通年") + idea("dup", "通年", title="pub-slug") + idea("nourl", "通年", url="")
+              + idea("pin", "通年", kind="ピン") + idea("new-1", "通年") + idea("start", "2031-05-10から"), month="- [x] [M-1] [新規記事執筆] 済み（new-1・how-to）\n")
+    check("公開済み・題名の重複・URLなし・ピン・今月節にある題材は出ない（開始日の当日は出る）", slugs(out) == ["start"], repr(out))
+    out = run(stock=idea("x", "5月ごろ") + idea("y", "通年", cat="nai-category"))
+    check("印が読めない行は候補にせず【注意】で知らせる", not slugs(out) and any(l.startswith("【注意】") and "2件" in l for l in out), repr(out))
+    for count, added, want in ((2, "2031-05-10", True), (3, "2031-05-07", False), (6, "2031-05-07", False),
+                               (3, "2031-05-06", True), (6, "2031-05-06", True), (7, "2031-05-06", False)):
+        out = run(stock="".join(idea("s%d" % i, "通年", added) for i in range(count)))
+        check("使える題材%d本・追加日 %s → 補充要%s" % (count, added, "あり" if want else "なし"),
+              ("（使える題材%d本・補充要）" % count in monthly_line(out)) == want and ("補充要" in monthly_line(out)) == want, repr(out))
+    out = run("".join(new % (i, i) for i in (1, 2, 3, 4)) + ctr, "".join(idea("s%d" % i, "通年", "2031-04-01") for i in range(3)))
+    check("使える題材は今月節の新規記事とネタ帳の合計（4+3=7 → 補充要なし）", "補充要" not in monthly_line(out), repr(out))
+
+    # 保留
+    url = "https://example.invalid/read"
+    write(log, "- %s | %s | s\n- 2031-05-09 | https://example.invalid/old | s\n" % (day, url))
+    rot.WEBFETCH_LOG = log
+    saved = list(sys.argv)
+
+    def hold(target, *extra):
+        sys.argv = ["rotate-today-tasks.py", "--hold", target, "--date", day, "--posts-dir", posts,
+                    "--tasks-file", tasks, "--ideas-file", ideas] + list(extra)
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                code = rot.run_hold()
+        finally:
+            sys.argv = saved
+        return code, buf.getvalue()
+
+    def text():
+        return rot.read_text(tasks) + rot.read_text(ideas)
+
+    revise = "- [ ] [改修] 2本（aaa、bbb-ccc）の改修（上限外）\n"
+    run(new % (1, 1) + revise, idea("a", "通年") + idea("b", "通年", "2031-04-01"))
+    before = text()
+    good = ("--until", "2031-05-20", "--url", url, "--reason", "足りない")
+    for label, target, extra in [
+        ("再開日が当日", "a", ("--until", day) + good[2:]), ("再開日が93日後", "a", ("--until", "2031-08-11") + good[2:]),
+        ("URLなし", "a", good[:2] + good[4:]), ("URLが前の日の記録", "a", good[:3] + ("https://example.invalid/old",) + good[4:]),
+        ("理由なし", "a", good[:4]), ("理由に（上限外）", "a", good[:5] + ("理由（上限外）",)),
+        ("理由に禁止語", "a", good[:5] + ("公開済みの記事と重なる",)), ("無い slug", "zzz", good)]:
+        code, out = hold(target, *extra)
+        check("--hold を断る: %s → 終了コード1・何も書かない" % label, code == 1 and text() == before, out)
+    code, out = hold("a", *good)
+    mark = "【保留 2031-05-10→2031-05-20 url=%s 足りない】" % url
+    check("--hold（slug）→ ネタ帳の候補の印の直後に書き、次の候補を出す", code == 0 and "時期=通年】" + mark + "補足" in text()
+          and "MONTHLY_NEXT: - [ ] [M-1]" in out, out)
+    code, out = hold("M-1", *good)
+    check("--hold（M番号）→ 今月節のタグの直後に書く", code == 0 and "[新規記事執筆] " + mark + "題材（new-1" in text(), out)
+    code, out = hold("bbb-ccc", "--until", "2031-08-10", "--manual", "--reason", "サイトが落ちている")
+    check("--hold --manual（改修の行の中の slug・92日後）", code == 0
+          and "[改修] 【保留 2031-05-10→2031-08-10 手動 サイトが落ちている】2本" in text(), out)
+    lines = [rot.read_text(p).split("\n") for p in (tasks, ideas)]
+    check("保留の数え方（手動は数えない・別の日は数えない）", rot.count_holds_on(lines[0], lines[1], day) == 2
+          and rot.count_holds_on(lines[0], lines[1], "2031-05-11") == 0)
+    for date, want in (("2031-05-19", ["b"]), ("2031-05-20", ["M-1", "a", "b"])):
+        state = rot.topic_state(lines[0], lines[1], date, False, posts)
+        got = [s for s in ("M-1", "a", "b") if any("[%s]" % s in r or "slug=%s " % s in r for r in state["rows"])]
+        check("保留の行は再開日の前日は出ず、当日に戻る（%s）" % date, got == want, repr(state["rows"]))
+    code, out = hold("a", "--until", "2031-06-01", "--url", url, "--reason", "まだ足りない")
+    check("もう一度保留にすると、前の印を置き換える", code == 0 and rot.read_text(ideas).count("【保留") == 1
+          and "→2031-06-01 " in rot.read_text(ideas), out)
+
+    # 公開後の片付け（M番号を今日節へ写していない）
+    prune = load("prune-used-ideas.py")
+    prune.POSTS_DIR = posts
+    real_load = pub._load_sibling
+    pub._load_sibling = lambda name: prune if name == "prune-used-ideas.py" else real_load(name)
+    month = "- [ ] [M-7] [新規記事執筆] 題材（pub-slug・how-to）\n- [ ] [M-8] [新規記事執筆] 既存 pub-slug に触れた別の題材（new-8・how-to）\n" + ctr
+    stock = idea("pub-slug", "通年") + idea("other", "通年", hold="既存 pub-slug とは別。")
+    run(month, stock)
+    before = text()
+    check("ウイスキーの新規公開では、何もしない", pub.complete_topic("pub-slug", "whisky", tasks, ideas) == [] and text() == before)
+    out = pub.complete_topic("pub-slug", None, tasks, ideas)
+    t_lines, i_lines = (rot.read_text(p).split("\n") for p in (tasks, ideas))
+    used = i_lines.index("## 使用済み・見送り（直近のみ）")
+    check("公開した slug の行だけを、今月節とネタ帳の両方で片付ける", len(out) == 1 and out[0].startswith("7. ")
+          and "- [x] [M-7]" in "\n".join(t_lines) and "- [ ] [M-8]" in "\n".join(t_lines) and "- [ ] [M-9] [CTR改修]" in "\n".join(t_lines)
+          and not any("slug=pub-slug" in l for l in i_lines[:used]) and any("slug=other" in l for l in i_lines[:used])
+          and any("記事化済み（pub-slug）" in l for l in i_lines[used:]), repr((out, i_lines)))
+    moved = "\n".join(t_lines).replace("<!-- date: 2031-05-10 -->\n", "<!-- date: 2031-05-10 -->\n- [x] [M-7] [新規記事執筆] 題材（pub-slug）\n")
+    write(tasks, moved)
+    out = run_rotate(["--dry-run", "--date", "2031-05-11", "--posts-dir", posts, "--tasks-file", tasks, "--ideas-file", ideas])
+    check("翌日の rotate で「未完了行として見つからない」を出さない", not any("今月節: [M-7]" in l for l in out), repr(out))
+    before = text()
+    out = pub.complete_topic("nai-slug", None, tasks, ideas)
+    check("一致する行が無い → 注意を1行出すだけ", len(out) == 1 and out[0].startswith("【注意】") and text() == before, repr(out))
+    out = pub.complete_topic("pub-slug", None, os.path.join(tmp, "nai.md"), ideas)
+    check("更新に失敗 → 例外にせず注意を1行出すだけ", len(out) == 1 and out[0].startswith("【注意】"), repr(out))
+    pub._load_sibling = real_load
+
+    # 候補の印がある行は、印の slug だけで公開済みかを見る
+    gov = load("check-doc-governance.py")
+    gov.POSTS_DIR, gov.IDEAS_MD = posts, ideas
+    write(ideas, IDEAS % idea("other", "通年", hold="既存 pub-slug とは別。"))
+    check("governance: 別の記事の slug に触れただけの行は警告しない", gov.check_ideas_unchecked_published_slugs() == [])
+    write(ideas, IDEAS % (idea("pub-slug", "通年") + "- [ ] 印なし | 記事 | 検索 | pub-slug | 2031-05-01\n"))
+    check("governance: 印の slug が公開済みの行と、印が無く slug を含む行は警告する", len(gov.check_ideas_unchecked_published_slugs()) == 2)
+
+
 def group_type8(tmp):
     print("--- 4. 型8（執筆年月）---")
     fs = load("check-fact-source.py")
@@ -281,6 +426,7 @@ def main():
         group_cli(tmp)
         group_publish(rot, pub, tmp)
         group_other_drinks(rot, pub, tmp)
+        group_topics(rot, pub, tmp)
         group_type8(tmp)
         show_real(rot)
     finally:
