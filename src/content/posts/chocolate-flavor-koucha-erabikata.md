@@ -2,8 +2,8 @@
 title: チョコレートフレーバーの紅茶とは？原材料欄で分かる香りの種類と選び方
 slug: chocolate-flavor-koucha-erabikata
 date: 2026-12-19
-updated: 2026-12-26
-description: チョコレートの香りがするお茶は、紅茶ベースかルイボスベースか、甘味料やカカオの外皮が入るかなど、中身がさまざまです。商品ページの原材料欄の見比べ方と、いちごショコラチャイ・キャラメルショコラのルイボス・ミントショコラチャイの3商品を紹介します。
+updated: 2027-01-02
+description: チョコレートの香りがするお茶は、紅茶ベースかルイボスベースか、甘味料やカカオの外皮が入るかなど、中身がさまざまです。商品ページの原材料欄の見比べ方と、いちごショコラチャイ・チョコレートベリーのルイボス・ミントショコラチャイの3商品を紹介します。
 tags: [バレンタイン, チョコレート, フレーバードティー, チャイ, ノンカフェイン, 2月, 行事]
 hero: /images/chocolate-flavor-koucha-erabikata/hero.webp
 status: published
@@ -23,11 +23,11 @@ category: seasons
 | 商品（店） | 原材料欄の記載の例 | ベースのお茶 | チョコの香りに関わる記載 |
 |---|---|---|---|
 | いちごショコラチャイ（シルバーポット）［[出典](https://item.rakuten.co.jp/silverpot/ichigo-chocolat07/)］ | 紅茶（インド）、ローズヒップ、ドライラズベリー／香料 | 紅茶 | 香料 |
-| キャラメルショコラのルイボスティー（ふくちゃ）［[出典](https://item.rakuten.co.jp/fukucha/flb-bosschoco030/)］ | ルイボス・香料 | ルイボス | 香料 |
-| はちみつチョコレート（ティーアース／にっぽん津々浦々）［[出典](https://item.rakuten.co.jp/tsutsu-uraura/tearth-hc25/)］ | 紅茶、はちみつパウダー／甘味料、香料 | 紅茶 | 香料（はちみつと甘味料も入る） |
+| チョコレートベリールイボスティー（H&F BELX）［[出典](https://item.rakuten.co.jp/hftea/1863/)］ | 有機ルイボス／香料 | ルイボス | 香料 |
+| はちみつチョコレート ティーバッグ25袋入り（ティーアース／にっぽん津々浦々）［[出典](https://item.rakuten.co.jp/tsutsu-uraura/tearth-hc25-2s/)］ | 紅茶、はちみつパウダー／甘味料、香料 | 紅茶 | 香料（はちみつと甘味料も入る） |
 | はちみつ紅茶 ティーバッグ（5種類から選ぶ商品・茶つみの里）［[出典](https://item.rakuten.co.jp/chatsuminosato/1320/)］ | ルイボスティー、カカオハスク、二条麦茶、粉末はちみつ／甘味料、香料 | ルイボス | カカオハスク（カカオ豆の外皮）と香料 |
 
-出典：各商品の楽天市場の商品ページ（2026年12月時点）。4つ目は、5種類から選べるフレーバーのうち「はちみつチョコレートルイボスティー」の記載です。
+出典：各商品の楽天市場の商品ページ（2026年12月〜2027年1月時点）。4つ目は、5種類から選べるフレーバーのうち「はちみつチョコレートルイボスティー」の記載です。
 
 この4例では、どれも「香料」の記載がありました。チョコレートそのものを加えたと分かる記載は見当たりません。「チョコレートフレーバー＝チョコが入っている」と考えず、原材料欄で確かめるのがおすすめです。これは当サイトが見た4例の範囲の話で、ほかの商品では違う場合があります。
 
@@ -58,7 +58,7 @@ category: seasons
 | 商品 | 内容量 | ベース | 向いている人 |
 |---|---|---|---|
 | [いちごショコラチャイ（シルバーポット）](#いちごショコラチャイシルバーポット) | 50g | 紅茶（アッサムCTC） | ミルクで煮出して飲みたい人 |
-| [キャラメルショコラのルイボスティー（ふくちゃ）](#キャラメルショコラのルイボスティーふくちゃ) | 2.5g×30包 | ルイボス | 紅茶以外で香りを楽しみたい人 |
+| [チョコレートベリールイボスティー（H&F BELX）](#チョコレートベリールイボスティーhf-belx) | 2.0g×20包 | ルイボス | 紅茶以外で香りを楽しみたい人 |
 | [ミントショコラチャイ（ティーズクローバー）](#ミントショコラチャイティーズクローバー) | 100g | 紅茶 | 清涼感のある香りを試したい人 |
 
 ### いちごショコラチャイ（シルバーポット）
@@ -71,13 +71,13 @@ category: seasons
 
 ★4.79（239件） [いちごショコラチャイはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fichigo-chocolat07%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-### キャラメルショコラのルイボスティー（ふくちゃ）
+### チョコレートベリールイボスティー（H&F BELX）
 
-原材料はルイボスと香料で、商品ページではノンカフェインと案内されています。内容量はティーバッグ2.5g×30包、賞味期限は未開封で製造後12ヶ月と記載されています。原材料欄に甘味料の記載はありません。今回確認した商品ページの説明文には、淹れる湯の量や時間の目安は書かれていませんでした。注文から発送まで6〜14日内と商品名に書かれているため、バレンタインに使う場合は早めの注文が安心です。
+チョコレートとベリーの香りを加えたルイボスティーで、商品ページでは冬季限定と案内されています。販売の時期が限られる商品なので、買えるかどうかは購入画面で確かめてください。原材料は有機ルイボスと香料、内容量は2.0g×20包のティーバッグで、ノンカフェインと案内されています。商品ページには、砂糖は使っていないこと、1包でティーカップ3〜4杯分が目安であることが書かれています。レビューは4件で、評価を参考にするには少ない件数です。
 
-[![キャラメルショコラ ルイボスティー ティーバッグ30包（ふくちゃ）](/images/chocolate-flavor-koucha-erabikata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/59374aa0.2e6180f6.59374aa1.0c10853a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ffukucha%2Fflb-bosschoco030%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+[![チョコレートベリールイボスティー 2.0g×20包（H&F BELX）](/images/chocolate-flavor-koucha-erabikata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e17c.9becccb8.5824e17d.80c40920/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fhftea%2F1863%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.69（126件） [キャラメルショコラのルイボスティーはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/59374aa0.2e6180f6.59374aa1.0c10853a/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ffukucha%2Fflb-bosschoco030%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.75（4件） [チョコレートベリールイボスティーはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e17c.9becccb8.5824e17d.80c40920/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fhftea%2F1863%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### ミントショコラチャイ（ティーズクローバー）
 
@@ -89,7 +89,7 @@ category: seasons
 
 ★4.50（2件） [ミントショコラチャイはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e2dd.87a946d4.5824e2de.1a9e9048/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsclover%2Ftea_chai_100_mintchoco%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-出典：各商品の楽天市場の商品ページ（2026年12月時点）。在庫・価格・仕様は変わることがあるため、購入画面でご確認ください。
+出典：各商品の楽天市場の商品ページ（2026年12月〜2027年1月時点）。在庫・価格・仕様は変わることがあるため、購入画面でご確認ください。
 
 ## バレンタインに使うなら、相手で選び分ける
 
