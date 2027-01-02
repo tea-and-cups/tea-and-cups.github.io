@@ -2,7 +2,7 @@
 title: アイスロイヤルミルクティーのいれ方｜濃厚に仕上げるコツと向く茶葉
 slug: ice-royal-milktea
 date: 2026-07-26
-updated: 2026-12-26
+updated: 2027-01-02
 description: 氷で薄まりにくい、濃厚なアイスロイヤルミルクティーのいれ方を手順つきでご紹介。煮出しの分量、向いている茶葉（アッサムCTC）の選び方、牛乳や甘みのコツまでまとめました。
 tags: [紅茶, アイスティー, ミルクティー, いれ方]
 hero: /images/ice-royal-milktea/hero.webp
@@ -67,11 +67,9 @@ category: how-to
 
 ### 1. アッサムCTC（茶葉のまま）— 濃厚さを求めるなら
 
-粒状なので少量でも濃く抽出でき、氷で薄まる前提のアイスミルクティーとは相性がよい茶葉です。夏摘み（セカンドフラッシュ）のアッサムCTCは、コクと甘い香りがはっきりと出るタイプで、100g前後の袋ならひと夏かけて楽しめます。
+粒状なので少量でも濃く抽出でき、氷で薄まる前提のアイスミルクティーとは相性がよい茶葉です。サンタローサの有機アッサムCTCは、インドのアッサム産の茶葉で、100gと500gの袋があります。100gの袋ならひと夏かけて楽しめます。
 
-[![アッサムCTC セカンドフラッシュ2025年 ハティマラ茶園BPS](/images/ice-royal-milktea/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
-
-★4.73（746件） [アッサムCTC（ハティマラ茶園）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.63（1003件） [アッサムCTC（サンタローサ）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### 2. ティーバッグのCTC — 平日の一杯に
 
