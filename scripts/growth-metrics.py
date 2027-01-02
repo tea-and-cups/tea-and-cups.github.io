@@ -40,6 +40,11 @@ Codex からシェル実行される前提で、標準出力に契約JSONを1個
   その日数を明示する。GA4・GSC の出力には data.totals（行数・指標の合計）が付く。
   これらは data 直下への追加のみで、data.series の行の形・既存キー・coverage は変えない。
 
+分割取得と確定値（指定したときだけ効く。指定が無ければ挙動は変わらない）:
+  --start-row N は順位付けした行の先頭 N 行を飛ばす（ga4.source_landing・gsc.search_analytics_by_query／
+  _by_page／_by_query_page）。--limit の上限100を超える行を、100行ずつ取り切るために使う。
+  --data-state final は gsc.search_analytics だけで、確定した日の行だけを返す（既定は all）。
+
 終了コード: 0=正常（status ok）/ 1=エラー（status error・許可外・範囲外・secretガード作動）
 """
 
@@ -105,6 +110,7 @@ PIN_MISSING_RATIO = 0.9
 LOOKBACK_MIN, LOOKBACK_MAX = 1, 90
 COMPARE_WEEKS_MIN, COMPARE_WEEKS_MAX = 1, 11
 LIMIT_MIN, LIMIT_MAX = 1, 100
+START_ROW_MAX = 100000
 DEFAULT_LOOKBACK_DAYS = 7
 
 # GA4 / GSC の HTTP リクエスト先（固定文字列）。可変部は既存の property_id / siteUrl のみ。
@@ -638,6 +644,10 @@ def _run_ga4_dimension_report(params: dict, operation: str, dimension, record_ke
         "orderBys": [{"metric": {"metricName": "screenPageViews"}, "desc": True}],
         "limit": str(limit),
     }
+    if "start_row" in params:
+        # 分割取得（--start-row）。同じ PV の行の順がページをまたいで入れ替わらないよう、次元でも並べる。
+        body["offset"] = str(params["start_row"])
+        body["orderBys"] += [{"dimension": {"dimensionName": name}} for name in dimensions]
 
     session = AuthorizedSession(creds)
     try:
@@ -752,7 +762,7 @@ def run_gsc_search_analytics(params: dict) -> dict:
         "endDate": params["period"]["end_date"],
         "dimensions": ["date"],
         "rowLimit": limit,
-        "dataState": "all",
+        "dataState": params.get("data_state", "all"),
     }
 
     url = GSC_SEARCHANALYTICS_URL_TEMPLATE % quote(GSC_SITE_URL, safe="")
@@ -929,7 +939,12 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
     # searchanalytics.query は query/page 次元にサーバー側 orderBy を持たないため、
     # ここで impressions 降順に並べ替えてから --limit 件へ切り詰める。
     sorted_rows = sorted(all_rows, key=_gsc_impressions_sort_key, reverse=True)
-    rows = sorted_rows[:limit]
+    start_row = params.get("start_row", 0)
+    if "start_row" in params:
+        # 分割取得（--start-row）。同じ表示回数の行は次元の値で順を固定し、ページをまたぐ重複・欠けを防ぐ。
+        sorted_rows = sorted(sorted(all_rows, key=lambda r: [str(k) for k in r.get("keys") or []]),
+                             key=_gsc_impressions_sort_key, reverse=True)
+    rows = sorted_rows[start_row:start_row + limit]
     series: list[dict] = []
 
     for row in rows:
@@ -963,11 +978,11 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
         series.append(record)
 
     warnings: list[str] = []
-    if len(all_rows) > limit:
+    if len(all_rows) > start_row + limit:
         warnings.append(
             "%d rows were fetched and ranked by impressions; %d lower-ranked %s values beyond "
             "limit=%d are not included"
-            % (len(all_rows), len(all_rows) - limit, dimension, limit)
+            % (len(all_rows), len(all_rows) - start_row - limit, dimension, limit)
         )
     if len(all_rows) >= GSC_DIMENSION_FETCH_ROW_LIMIT:
         warnings.append(
@@ -1553,7 +1568,7 @@ ALLOWED_OPERATIONS = {
     "gsc.search_analytics": {
         "service": "gsc",
         "description": "GSC daily clicks / impressions / ctr / position over a trailing window",
-        "accepts": frozenset(["lookback_days", "limit", "since_until", "compare_weeks"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "compare_weeks", "data_state"]),
         "handler": run_gsc_search_analytics,
     },
     "ga4.page_traffic": {
@@ -1580,7 +1595,7 @@ ALLOWED_OPERATIONS = {
             "GA4 screenPageViews / sessions / activeUsers by sessionSourceMedium x landingPage "
             "over the period (not daily), top-N by screenPageViews"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
         "handler": run_ga4_source_landing,
     },
     "gsc.search_analytics_by_query": {
@@ -1589,7 +1604,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by query over a trailing window (period "
             "total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
         "handler": run_gsc_search_analytics_by_query,
     },
     "gsc.search_analytics_by_page": {
@@ -1598,7 +1613,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by page over a trailing window (period "
             "total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
         "handler": run_gsc_search_analytics_by_page,
     },
     "gsc.search_analytics_by_query_page": {
@@ -1607,7 +1622,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by (query, page) pair over a trailing "
             "window (period total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
         "handler": run_gsc_search_analytics_by_query_page,
     },
     "buffer.account": {
@@ -1671,6 +1686,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="period end, YYYY-MM-DD (JST date); requires --since")
     parser.add_argument("--compare-weeks", type=str, default=None,
                         help="integer 1..11; adds data.comparison to daily series operations")
+    parser.add_argument("--start-row", type=str, default=None,
+                        help="integer 0..100000; skip this many ranked rows (paging past --limit)")
+    parser.add_argument("--data-state", type=str, default=None, choices=["all", "final"],
+                        help="gsc.search_analytics only; final = finalized days only (default all)")
     return parser
 
 
@@ -1752,6 +1771,18 @@ def main() -> None:
                 params["limit"] = value
             else:
                 warnings.append("--limit is ignored by operation '%s'" % operation)
+
+        if args.start_row is not None:
+            value = _int_in_range("--start-row", args.start_row, 0, START_ROW_MAX)
+            if "start_row" in accepts:
+                params["start_row"] = value
+            else:
+                warnings.append("--start-row is ignored by operation '%s'" % operation)
+        if args.data_state is not None:
+            if "data_state" in accepts:
+                params["data_state"] = args.data_state
+            else:
+                warnings.append("--data-state is ignored by operation '%s'" % operation)
 
         if "lookback_days" in accepts and "lookback_days" not in params:
             params["lookback_days"] = DEFAULT_LOOKBACK_DAYS

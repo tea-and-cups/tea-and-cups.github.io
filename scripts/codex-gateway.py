@@ -116,8 +116,10 @@ site/dist の鮮度（週次・月次共通）:
   growth/inputs/monthly-<対象月>/ へ次を置く。実験の3つの JSON・gsc-page-28d.json・ga4-page-traffic.json
   （対象月・--limit 100。区切りPの見本選びが読む）・sns.md（直近の週次の複製）・article-diffs/<slug>.diff
   （更新した記事の当月の差分。区切りAが読む）と、MONTHLY_INPUT_FILES の md（reach-channels.md・
-  reach-pages.md・ctr-candidates.md・query-gaps.md・prev-queue-results.md。1ファイル MONTHLY_INPUT_CHAR_CAP 字
-  以内・合計は表の前）。prev-queue-results.md は台帳 data/monthly-queue.tsv（書き手は
+  reach-pages.md・search-mom.md・ctr-candidates.md・query-gaps.md・prev-queue-results.md。1ファイル
+  MONTHLY_INPUT_CHAR_CAP 字以内（search-mom.md は SEARCH_MOM_CHAR_CAP 字以内）・合計は表の前）。
+  reach-pages.md の先頭は、着地ページで数えた記事着地（前月と対象月）。search-mom.md は検索の前月比で、
+  両月の確定データがそろう日だけを比べる（2027-01-02）。prev-queue-results.md は台帳 data/monthly-queue.tsv（書き手は
   add-monthly-tasks.py --adopt だけ）の、前月の監査から採用した行を読む。字数は --dry-run と成功時 JSON の
   monthly_inputs に出す。
 
@@ -293,7 +295,8 @@ REQUIRED_PART_SECTIONS = ("## 所見", "## 部分監査範囲")
 # この順で足す（2026-11-01・月次の作り直し）。
 EXPERIMENT_SUMMARY_SECTIONS = ("## 要約", "## 実験の判定", "## 新しい実験の提案",
                                "## 誠実さの重大な指摘", "## 評価できなかったもの")
-MONTHLY_ONLY_SECTIONS = ("## 到達数の振り返り", "## 来月のチャネル配分", "## 前月の作業キューの結果",
+MONTHLY_ONLY_SECTIONS = ("## 到達数の振り返り", "## 検索の前月比",
+                         "## 来月のチャネル配分", "## 前月の作業キューの結果",
                          "## 来月の作業キュー案", "## サイト改善の提案", "## 監査範囲")
 REQUIRED_SUMMARY_SECTIONS = EXPERIMENT_SUMMARY_SECTIONS + MONTHLY_ONLY_SECTIONS
 REQUIRED_PART_SECTIONS_BY_MODE = {
@@ -2232,16 +2235,20 @@ def _build_reach_pages(year_month, ga4_payload, gsc_rows, gsc_period):
     new_slugs = {slug for slug, _path, date_str in
                  [t for posts in _posts_by_category().values() for t in posts]
                  if date_str.startswith(year_month)}
+    # 目標の人数（着地ページで数えた記事着地）は、字数の切り詰めで消えないように先頭へ置く
+    try:
+        lines += _build_landing_goal(year_month) + [""]
+    except Exception as exc:  # noqa: BLE001 - 入力1つの失敗で月次の全体を止めない
+        lines += ["- 記事着地（着地ページで数える）を取得できなかった: %s" % type(exc).__name__, ""]
     for label, problem in problems:
         if problem:
             lines.append("- GA4 %s の ga4.page_traffic を取得できなかった: %s" % (label, problem))
     if gsc_prev_problem:
         lines.append("- GSC の前の28日（%s〜%s）を取得できなかった: %s" % (g_prev_period + (gsc_prev_problem,)))
-    lines.append("- 合計（GA4 /posts/ の sessions）: 当月 %d（%d記事）／前月 %d（%d記事）%s" % (
+    lines.append("- 足し上げ・目標の人数には使わない（GA4 /posts/ の sessions を記事ごとに足した値）: 当月 %d（%d記事）／前月 %d（%d記事）%s" % (
         sum(cur.values()), len(cur), sum(prev.values()), len(prev),
         "（--limit 100 に達しており下限値）" if _lower_bound(ga4_payload) or _lower_bound(prev_payload) else ""))
-    lines.append("- （注）上の GA4 の合計は記事ごとの sessions の足し上げで、記事着地の数ではない。1回の訪問で複数のページを"
-                 "見るとページごとに数えるため、reach-channels.md の全ページの sessions を上回ることがある")
+    lines.append("- （注）足し上げは、1回の訪問で複数のページを見るとページごとに数える。下の記事別の表の sessions も同じ数え方")
     lines.append("- 前月の行が無い記事: %d件（うち当月公開 %d件）" % (
         sum(1 for s in cur if s not in prev), sum(1 for s in cur if s not in prev and s in new_slugs)))
     lines.append("- 合計（GSC 記事ページ・上位100ページの範囲）: 表示 %d→%d・クリック %d→%d（前の28日→28日）" % (
@@ -2507,8 +2514,508 @@ def _latest_weekly_sns(month_end):
     return max(found)[1] if found else None
 
 
-MONTHLY_INPUT_FILES = ("reach-channels.md", "reach-pages.md", "ctr-candidates.md", "query-gaps.md",
-                       "prev-queue-results.md")
+# --- 月次の「検索の前月比」と着地ページで数えた記事着地（2027-01-02）-------------------------
+# 集計はここで済ませ、Codex には計算させない。search-mom.md は SEARCH_MOM_CHAR_CAP 字以内で、
+# 表は上位の本数を固定するため記事が増えても行は増えない。
+SEARCH_MOM_CHAR_CAP = 6000
+SEARCH_MOM_TOP_N = 10
+SEARCH_MOM_QUERY_ARTICLES = 5
+SEARCH_MOM_QUERIES = 5
+SEARCH_MOM_TURNOVER_WORDS = 5
+SEARCH_MOM_WORD_CHARS = 45
+FETCH_PAGE_ROWS = 100     # growth-metrics.py の --limit の上限
+FETCH_MAX_PAGES = 100
+POSITION_BANDS = (("3以下", 3), ("3超10以下", 10), ("10超20以下", 20), ("20超", None))
+
+
+def _fetch_all_rows(args):
+    """growth-metrics.py を --start-row で分割して全行を取る。戻り値: (行, 問題 or None, 取り切れなかったか)。"""
+    rows = []
+    for page in range(FETCH_MAX_PAGES):
+        payload, _raw, err = _run_metrics(list(args) + ["--limit", str(FETCH_PAGE_ROWS),
+                                                        "--start-row", str(page * FETCH_PAGE_ROWS)])
+        problem = _payload_problem(payload, err)
+        if problem:
+            return None, problem, False
+        series = _series(payload)
+        rows += series
+        if len(series) < FETCH_PAGE_ROWS:
+            return rows, None, False
+    return rows, None, True
+
+
+def _build_landing_goal(year_month):
+    """reach-pages.md の先頭に置く、着地ページで数えた記事着地と全着地（前月と対象月）の行。"""
+    prev_month = _previous_month(year_month)
+    results, notes = [], []
+    for ym in (prev_month, year_month):
+        start, end = _monthly_period(ym)
+        rows, problem, capped = _fetch_all_rows(["ga4", "--operation", "ga4.source_landing",
+                                                 "--since", start, "--until", end])
+        if problem:
+            results.append(None)
+            notes.append("- %s の ga4.source_landing を取得できなかった: %s" % (ym, problem))
+            continue
+        results.append(_article_landing_sessions(rows))
+        if capped:
+            notes.append("- %s の ga4.source_landing は取得の上限に達しており下限値" % ym)
+
+    def row(label, getter):
+        values = [None if r is None else getter(r) for r in results]
+        diff = "-" if None in values else _signed(values[1] - values[0])
+        return "| %s | %s | %s |" % (label, " | ".join("取得できなかった" if v is None else "%d" % v
+                                                    for v in values), diff)
+
+    lines = ["## 目標の指標: 記事にたどり着いたセッション（GA4・着地ページで数える）", "",
+             "| | %s | %s | 差 |" % (prev_month, year_month), "|---|---|---|---|",
+             row("記事着地（目標の人数）", lambda r: r[1])]
+    for name, _channels in ARTICLE_LANDING_GROUPS:
+        lines.append(row("記事着地のうち%s" % name, lambda r, n=name: r[0][n]))
+    lines.append(row("全着地", lambda r: r[2]))
+    return lines + notes
+
+
+def _stats():
+    return {"i": 0, "c": 0, "pw": 0.0}
+
+
+def _add_stats(acc, impressions, clicks, position):
+    acc["i"] += impressions
+    acc["c"] += clicks
+    acc["pw"] += position * impressions
+
+
+def _sum_stats(items):
+    total = _stats()
+    for item in items:
+        for key in total:
+            total[key] += item[key]
+    return total
+
+
+def _ctr_of(stats):
+    return stats["c"] / stats["i"] if stats["i"] else None
+
+
+def _pos_of(stats):
+    return stats["pw"] / stats["i"] if stats["i"] else None
+
+
+def _agg_rows(rows, key_of):
+    """GSC の行を key_of(行) ごとに合算する（順位は表示回数で加重）。
+    ページが #付きURL の行（検索結果内の見出しへのリンク）は、同じ検索結果の表示が記事の行と二重に数えられる
+    ため、表示と順位は数えず、クリックだけを足す。"""
+    result = {}
+    for rec in rows:
+        shown = 0 if "#" in (rec.get("page") or "") else rec.get("impressions") or 0
+        _add_stats(result.setdefault(key_of(rec), _stats()), shown, rec.get("clicks") or 0,
+                   rec.get("position") or 0)
+    return result
+
+
+def _page_key(url):
+    """記事ページは ("記事", slug)、それ以外は ("他", URL)。#以降と?以降は落とす。"""
+    url = (url or "").split("#")[0].split("?")[0]
+    slug = _slug_from_url(url)
+    return ("記事", slug) if slug else ("他", url)
+
+
+def _click_breakdown(prev, cur, new_slugs, total_prev_clicks, total_cur_clicks, other_prev_clicks, other_cur_clicks):
+    """クリックの増減を分ける。prev・cur は {slug: stats}。前からある記事（new_slugs 以外）は
+    「表示が変わった分」＝表示の差×前月のクリック率、「クリック率が変わった分」＝クリック率の差×対象月の表示
+    （前月の表示が0の記事は全額を表示の分にする）。全体の増減と合わない分は unknown。"""
+    impression_part = ctr_part = 0.0
+    new_part = 0
+    for slug in set(prev) | set(cur):
+        p, q = prev.get(slug) or _stats(), cur.get(slug) or _stats()
+        if slug in new_slugs:
+            new_part += q["c"] - p["c"]
+        elif not p["i"]:
+            impression_part += q["c"] - p["c"]
+        else:
+            impression_part += (q["i"] - p["i"]) * p["c"] / p["i"]
+            if q["i"]:
+                ctr_part += (q["c"] / q["i"] - p["c"] / p["i"]) * q["i"]
+    result = {"impression": round(impression_part, 1), "ctr": round(ctr_part, 1), "new": new_part,
+              "other": other_cur_clicks - other_prev_clicks, "total": None, "unknown": None}
+    if total_prev_clicks is not None and total_cur_clicks is not None:
+        result["total"] = total_cur_clicks - total_prev_clicks
+        result["unknown"] = round(result["total"] - result["impression"] - result["ctr"] - result["new"]
+                                  - result["other"], 1) + 0.0
+    return result
+
+
+def _mix_decompose(prev_groups, cur_groups):
+    """全体のクリック率の変化を、群ごとの (構成が変わった分, 群の中のクリック率が変わった分) に分ける。
+    全群の和が全体の変化と一致する。前月の表示が0の群は、全額を構成の分にする。"""
+    prev_total, cur_total = _sum_stats(prev_groups.values()), _sum_stats(cur_groups.values())
+    if not prev_total["i"] or not cur_total["i"]:
+        return None
+    base = prev_total["c"] / prev_total["i"]
+    result = {}
+    for name in set(prev_groups) | set(cur_groups):
+        p, q = prev_groups.get(name) or _stats(), cur_groups.get(name) or _stats()
+        share_p, share_q = p["i"] / prev_total["i"], q["i"] / cur_total["i"]
+        ctr_p, ctr_q = _ctr_of(p), _ctr_of(q)
+        if ctr_p is None:
+            ctr_p = ctr_q if ctr_q is not None else base
+        mix = (share_q - share_p) * (ctr_p - base)
+        within = share_q * (ctr_q - ctr_p) if ctr_q is not None else 0.0
+        result[name] = (mix, within)
+    return result
+
+
+def _band_of(position):
+    for name, upper in POSITION_BANDS:
+        if upper is None or position <= upper:
+            return name
+
+
+def _article_change_marks(slug, base_rev, end_rev):
+    """比べた2か月の間に title・description（題）か本文（本）を変えたら印を返す。期間中に公開した記事は、
+    追加されたコミットの版と比べる。"""
+    path = "src/content/posts/%s.md" % slug
+
+    def git(*args):
+        try:
+            proc = subprocess.run(["git", "-C", str(SITE_DIR)] + list(args), capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return proc.stdout if proc.returncode == 0 else None
+
+    def split(text):
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            return "", text
+        head = [line for line in parts[1].splitlines() if line.startswith(("title:", "description:"))]
+        return "\n".join(head), parts[2].strip()
+
+    if not end_rev:
+        return ""
+    new = git("show", "%s:%s" % (end_rev, path))
+    old = git("show", "%s:%s" % (base_rev, path)) if base_rev else None
+    if old is None:
+        added = (git("log", "--diff-filter=A", "--format=%H", end_rev, "--", path) or "").split()
+        old = git("show", "%s:%s" % (added[-1], path)) if added else None
+    if old is None or new is None:
+        return ""
+    (old_head, old_body), (new_head, new_body) = split(old), split(new)
+    return ("題" if old_head != new_head else "") + ("本" if old_body != new_body else "")
+
+
+def _experiment_slugs(since_date, until_date, ledger_path=None):
+    """期間内に開始した実験の範囲にある slug。"""
+    try:
+        lines = (ledger_path or EXPERIMENTS_LEDGER).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return set()
+    if not lines:
+        return set()
+    header = lines[0].split("\t")
+    if "開始日" not in header or "範囲" not in header:
+        return set()
+    i_start, i_range = header.index("開始日"), header.index("範囲")
+    slugs = set()
+    for line in lines[1:]:
+        cells = line.split("\t")
+        if len(cells) > max(i_start, i_range) and since_date <= cells[i_start] <= until_date:
+            for m in RANGE_SLUG_RE.finditer(cells[i_range]):
+                slugs.update(x for x in m.group(1).split(",") if x)
+    return slugs
+
+
+def _f_ctr(value):
+    return "-" if value is None else "%.2f%%" % (value * 100)
+
+
+def _f_pos(value):
+    return "-" if value is None else "%.1f" % value
+
+
+def _f_points(value):
+    return "%+.2f" % (value * 100)
+
+
+def _arrow(a, b):
+    return "%s→%s" % (a, b)
+
+
+def _search_mom_text(data, turnover_words=True):
+    """取得済みの値から search-mom.md の本文を作る（通信しない）。data の形は _search_mom_data を参照。"""
+    prev_ym, cur_ym, days = data["prev_ym"], data["cur_ym"], data["days"]
+    total_prev, total_cur = data["total_prev"], data["total_cur"]
+    pages_prev, pages_cur = data["pages_prev"], data["pages_cur"]
+    published = data["published"]
+    lines = ["# 検索の前月比（gateway が自動生成・GSC・%s と %s の各1〜%d日）" % (prev_ym, cur_ym, days), ""]
+    lines += data["notes"]
+    lines += ["- 値は「%s→%s」の順。順位は表示回数で加重した平均（小さいほど上）" % (prev_ym, cur_ym),
+              "- ページ別は、見出しへのリンク（#付きURL）の行の表示と順位を数えない（二重計上になる）。クリックは記事に足す",
+              "", "## 全体"]
+    if total_prev is None or total_cur is None:
+        lines.append("- 取得できなかった（日ごとの全体の値）")
+    else:
+        lines += ["- 使った日数 %d日（確定データがある日数: %s）" % (days, data["day_counts"]),
+                  "- 1日平均の表示 %s／1日平均のクリック %s（%d日の合計: 表示 %s・クリック %s）" % (
+                      _arrow("%.1f" % (total_prev["i"] / days), "%.1f" % (total_cur["i"] / days)),
+                      _arrow("%.2f" % (total_prev["c"] / days), "%.2f" % (total_cur["c"] / days)),
+                      days, _arrow(total_prev["i"], total_cur["i"]), _arrow(total_prev["c"], total_cur["c"])),
+                  "- クリック率 %s・平均順位 %s" % (_arrow(_f_ctr(_ctr_of(total_prev)), _f_ctr(_ctr_of(total_cur))),
+                                            _arrow(_f_pos(_pos_of(total_prev)), _f_pos(_pos_of(total_cur))))]
+
+    def share(part, whole, key):
+        return "-" if whole is None or not whole[key] else "%.0f%%" % (_sum_stats(part.values())[key] * 100 / whole[key])
+
+    for label, a, b in (("ページ別", pages_prev, pages_cur), ("検索語別", data["queries_prev"], data["queries_cur"])):
+        if a is None or b is None:
+            lines.append("- %sの値を取得できなかった" % label)
+        else:
+            lines.append("- %sの合計が全体の値を説明する割合: 表示 %s・クリック %s" % (
+                label, _arrow(share(a, total_prev, "i"), share(b, total_cur, "i")),
+                _arrow(share(a, total_prev, "c"), share(b, total_cur, "c"))))
+
+    rows = []
+    if pages_prev is not None and pages_cur is not None:
+        prev = {k[1]: v for k, v in pages_prev.items() if k[0] == "記事"}
+        cur = {k[1]: v for k, v in pages_cur.items() if k[0] == "記事"}
+        other_prev = _sum_stats(v for k, v in pages_prev.items() if k[0] != "記事")
+        other_cur = _sum_stats(v for k, v in pages_cur.items() if k[0] != "記事")
+        new_slugs = {s for s, d in published.items() if d.startswith(cur_ym)}
+        got = _click_breakdown(prev, cur, new_slugs, total_prev and total_prev["c"], total_cur and total_cur["c"],
+                               other_prev["c"], other_cur["c"])
+        lines += ["", "## クリックの増減の内訳（足すと全体の増減）",
+                  "- 全体の増減: %s" % ("取得できなかった" if got["total"] is None else "%+d" % got["total"]),
+                  "- 前からある記事の「表示が変わった分」 %+.1f／「クリック率が変わった分」 %+.1f" % (
+                      got["impression"], got["ctr"]),
+                  "- 対象月に公開した記事の分 %+d／記事以外のページ %+d／不明 %s" % (
+                      got["new"], got["other"], "-" if got["unknown"] is None else "%+.1f" % got["unknown"])]
+
+        groups = []
+        for pages in (prev, cur):
+            g = {}
+            for slug, v in pages.items():
+                g.setdefault("対象月公開" if slug in new_slugs else "前からある記事", []).append(v)
+            groups.append({name: _sum_stats(vs) for name, vs in g.items()})
+        groups[0]["記事以外"], groups[1]["記事以外"] = other_prev, other_cur
+        mix = _mix_decompose(*groups)
+        if mix:
+            whole = [_sum_stats(g.values()) for g in groups]
+            lines += ["", "## ページ別の合計のクリック率の変化の内訳（ポイント）",
+                      "- ページ別の合計のクリック率 %s（%s）" % (
+                          _arrow(_f_ctr(_ctr_of(whole[0])), _f_ctr(_ctr_of(whole[1]))),
+                          _f_points(sum(a + b for a, b in mix.values())))]
+            for name in ("前からある記事", "対象月公開", "記事以外"):
+                if name in mix:
+                    lines.append("- %s: 表示の構成が変わった分 %s／群の中のクリック率が変わった分 %s（クリック率 %s）" % (
+                        name, _f_points(mix[name][0]), _f_points(mix[name][1]),
+                        _arrow(_f_ctr(_ctr_of(groups[0].get(name) or _stats())),
+                               _f_ctr(_ctr_of(groups[1].get(name) or _stats())))))
+
+        both = [s for s in set(prev) & set(cur) if s not in new_slugs and prev[s]["i"] and cur[s]["i"]]
+        if both:
+            weight = sum(prev[s]["i"] for s in both)
+            before = sum(_pos_of(prev[s]) * prev[s]["i"] for s in both) / weight
+            after = sum(_pos_of(cur[s]) * prev[s]["i"] for s in both) / weight
+            worse = [s for s in both if _pos_of(cur[s]) - _pos_of(prev[s]) >= 1]
+            better = [s for s in both if _pos_of(prev[s]) - _pos_of(cur[s]) >= 1]
+            lines.append("- 前からある記事で両月に表示がある%d本: 前月の表示で重みを固定した順位 %s。順位が1以上下がった"
+                         "記事 %d本（前月の表示の%.0f%%）・上がった記事 %d本（同%.0f%%）" % (
+                             len(both), _arrow(_f_pos(before), _f_pos(after)), len(worse),
+                             sum(prev[s]["i"] for s in worse) * 100 / weight, len(better),
+                             sum(prev[s]["i"] for s in better) * 100 / weight))
+
+        lines += ["", "## 公開時期別（記事ページ）", "",
+                  "| 公開時期 | 公開本数 | 表示のある記事 | 表示 | クリック | クリック率 | 順位 |",
+                  "|---|---|---|---|---|---|---|"]
+        prev_start, cur_start = "%s-01" % prev_ym, "%s-01" % cur_ym
+
+        def age_of(slug):
+            d = published.get(slug) or ""
+            return "対象月に公開" if d >= cur_start else "前月に公開" if d >= prev_start else "前月より前に公開"
+
+        for age in ("前月より前に公開", "前月に公開", "対象月に公開"):
+            a = [v for s, v in prev.items() if age_of(s) == age]
+            b = [v for s, v in cur.items() if age_of(s) == age]
+            sa, sb = _sum_stats(a), _sum_stats(b)
+            count = sum(1 for s, d in published.items() if age_of(s) == age and d <= _month_end(cur_ym))
+            lines.append("| %s | %d | %s | %s | %s | %s | %s |" % (
+                age, count, _arrow(len(a), len(b)), _arrow(sa["i"], sb["i"]), _arrow(sa["c"], sb["c"]),
+                _arrow(_f_ctr(_ctr_of(sa)), _f_ctr(_ctr_of(sb))), _arrow(_f_pos(_pos_of(sa)), _f_pos(_pos_of(sb)))))
+        rows = [(s, prev.get(s) or _stats(), cur.get(s) or _stats()) for s in set(prev) | set(cur)]
+
+    queries_prev, queries_cur = data["queries_prev"], data["queries_cur"]
+    if queries_prev is not None and queries_cur is not None:
+        lines += ["", "## 順位の帯別（検索語。全体の一部。帯は各月の平均順位で分ける）", "",
+                  "| 順位の帯 | 表示 | うち対象月だけの語の表示 | クリック | クリック率 |", "|---|---|---|---|---|"]
+        bands = []
+        for queries in (queries_prev, queries_cur):
+            grouped = {}
+            for v in queries.values():
+                if v["i"]:
+                    grouped.setdefault(_band_of(_pos_of(v)), []).append(v)
+            bands.append({name: _sum_stats(vs) for name, vs in grouped.items()})
+        for name, _upper in POSITION_BANDS:
+            a, b = bands[0].get(name) or _stats(), bands[1].get(name) or _stats()
+            fresh_imp = sum(v["i"] for q, v in queries_cur.items()
+                            if q not in queries_prev and v["i"] and _band_of(_pos_of(v)) == name)
+            lines.append("| %s | %s | %d | %s | %s |" % (name, _arrow(a["i"], b["i"]), fresh_imp,
+                                                        _arrow(a["c"], b["c"]),
+                                                        _arrow(_f_ctr(_ctr_of(a)), _f_ctr(_ctr_of(b)))))
+        mix = _mix_decompose(*bands)
+        if mix:
+            lines.append("- 検索語の合計のクリック率の変化 %s ポイント＝順位の帯の構成が変わった分 %s＋帯の中のクリック率が"
+                         "変わった分 %s" % (_f_points(sum(a + b for a, b in mix.values())),
+                                        _f_points(sum(a for a, _b in mix.values())),
+                                        _f_points(sum(b for _a, b in mix.values()))))
+        both = set(queries_prev) & set(queries_cur)
+        gone, fresh = set(queries_prev) - both, set(queries_cur) - both
+        a, b = _sum_stats(queries_prev[q] for q in both), _sum_stats(queries_cur[q] for q in both)
+        g, f = _sum_stats(queries_prev[q] for q in gone), _sum_stats(queries_cur[q] for q in fresh)
+        lines.append("- 語の入れ替わり: 両月にある%d語（表示 %s・クリック %s・順位 %s）／前月だけ%d語（表示%d・クリック%d）／"
+                     "対象月だけ%d語（表示%d・クリック%d）" % (
+                         len(both), _arrow(a["i"], b["i"]), _arrow(a["c"], b["c"]),
+                         _arrow(_f_pos(_pos_of(a)), _f_pos(_pos_of(b))), len(gone), g["i"], g["c"],
+                         len(fresh), f["i"], f["c"]))
+        if turnover_words:
+            for label, words, source in (("対象月だけ", fresh, queries_cur), ("前月だけ", gone, queries_prev)):
+                top = sorted(words, key=lambda q: (-source[q]["i"], q))[:SEARCH_MOM_TURNOVER_WORDS]
+                lines.append("- %sの語の表示上位: %s" % (label, "、".join(
+                    "%s（%d・順位%s）" % (q[:SEARCH_MOM_WORD_CHARS], source[q]["i"], _f_pos(_pos_of(source[q])))
+                    for q in top) or "なし"))
+
+    if rows:
+        down = sorted((r for r in rows if r[2]["c"] < r[1]["c"]),
+                      key=lambda r: (r[2]["c"] - r[1]["c"], -r[1]["c"], -r[1]["i"], r[0]))[:SEARCH_MOM_TOP_N]
+        up = sorted((r for r in rows if r[2]["c"] > r[1]["c"]),
+                    key=lambda r: (r[1]["c"] - r[2]["c"], -r[2]["c"], -r[2]["i"], r[0]))[:SEARCH_MOM_TOP_N]
+
+        def mark(slug):
+            d = published.get(slug) or ""
+            age = "新" if d.startswith(cur_ym) else "前" if d.startswith(prev_ym) else ""
+            return age + data["marks"](slug)
+
+        lines += ["", "- 印: 新＝対象月に公開・前＝前月に公開・題＝期間中に title か description を変更・"
+                      "本＝本文を変更・実＝期間中に開始した実験の対象"]
+        for title, ranked in (("クリックが減った記事（上位%d）" % SEARCH_MOM_TOP_N, down),
+                              ("クリックが増えた記事（上位%d）" % SEARCH_MOM_TOP_N, up)):
+            lines += ["", "## %s" % title, "", "| slug | 表示 | クリック | クリック率 | 順位 | 印 |",
+                      "|---|---|---|---|---|---|"]
+            for slug, p, q in ranked:
+                lines.append("| %s | %s | %s | %s | %s | %s |" % (
+                    slug, _arrow(p["i"], q["i"]), _arrow(p["c"], q["c"]),
+                    _arrow(_f_ctr(_ctr_of(p)), _f_ctr(_ctr_of(q))),
+                    _arrow(_f_pos(_pos_of(p)), _f_pos(_pos_of(q))), mark(slug)))
+            if not ranked:
+                lines.append("| なし | | | | | |")
+
+        qp_prev, qp_cur = data["qp_prev"], data["qp_cur"]
+        lines += ["", "## 減った上位%d本の検索語（表示の多い順に%d語・「-」はその月の行が無い）"
+                  % (SEARCH_MOM_QUERY_ARTICLES, SEARCH_MOM_QUERIES)]
+        if qp_prev is None or qp_cur is None:
+            lines.append("- 取得できなかった（検索語×ページ）")
+        else:
+            for slug, p, q in down[:SEARCH_MOM_QUERY_ARTICLES]:
+                words = {w for s, w in list(qp_prev) + list(qp_cur) if s == slug}
+                zero = _stats()
+                top = sorted(words, key=lambda w: (-((qp_prev.get((slug, w)) or zero)["i"]
+                                                    + (qp_cur.get((slug, w)) or zero)["i"]), w))[:SEARCH_MOM_QUERIES]
+                seen = [sum(v["i"] for (s, _w), v in m.items() if s == slug) for m in (qp_prev, qp_cur)]
+                lines += ["", "**%s**（検索語で見える表示 %s／記事の表示 %s）" % (
+                    slug, _arrow(*seen), _arrow(p["i"], q["i"]))]
+                for w in top:
+                    a, b = qp_prev.get((slug, w)), qp_cur.get((slug, w))
+
+                    def pair(get):
+                        return _arrow(get(a) if a else "-", get(b) if b else "-")
+
+                    lines.append("- %s｜表示 %s・クリック %s・順位 %s" % (
+                        w[:SEARCH_MOM_WORD_CHARS], pair(lambda v: v["i"]), pair(lambda v: v["c"]),
+                        pair(lambda v: _f_pos(_pos_of(v)))))
+                if not top:
+                    lines.append("- 検索語の行なし（匿名化）")
+    return "\n".join(lines) + "\n"
+
+
+def _search_mom_data(year_month):
+    """search-mom.md の材料を取得する。失敗した取得は None にして notes に書く。"""
+    prev_ym = _previous_month(year_month)
+    periods = [_monthly_period(prev_ym), _monthly_period(year_month)]
+    notes = []
+    daily_args = ["gsc", "--operation", "gsc.search_analytics", "--since", periods[0][0], "--until", periods[1][1],
+                  "--limit", "100"]
+    payload, _raw, err = _run_metrics(daily_args + ["--data-state", "final"])
+    problem = _payload_problem(payload, err)
+    final = [] if problem else _series(payload)
+    if problem:
+        notes.append("- 日ごとの確定値を取得できなかった: %s" % problem)
+    # 両月の確定データがある最後の日（日付の数字）の小さい方まで。行が無い日は表示0として数える。
+    last = []
+    for ym in (prev_ym, year_month):
+        days_of = [int(r["date"][8:10]) for r in final if str(r.get("date", "")).startswith(ym)]
+        last.append(max(days_of) if days_of else 0)
+    complete = bool(min(last))
+    days = min(last) if complete else min(int(end[8:10]) for _start, end in periods)
+    windows = [(start, "%s-%02d" % (start[:7], days)) for start, _end in periods]
+    totals, counts = [None, None], []
+    for i, (start, end) in enumerate(windows):
+        rows = [r for r in final if start <= r.get("date", "") <= end]
+        if complete:
+            totals[i] = _sum_stats(_agg_rows(rows, lambda r: 1).values())
+        counts.append("%s %d日" % (start[:7], sum(1 for r in final if str(r.get("date", "")).startswith(start[:7]))))
+    if complete:
+        payload, _raw, err = _run_metrics(daily_args)
+        if not _payload_problem(payload, err):
+            known = {r.get("date") for r in final}
+            pending = sorted(r["date"] for r in _series(payload) if r.get("date") and r["date"] not in known)
+            notes.append("- 対象の2か月で、値はあるが未確定の日: %s（比較に使わない）" % ("、".join(pending) or "なし"))
+
+    def fetch(operation, key_of, label):
+        result = []
+        for start, end in windows:
+            rows, problem, capped = _fetch_all_rows(["gsc", "--operation", operation, "--since", start,
+                                                     "--until", end])
+            if problem:
+                notes.append("- %s（%s〜%s）を取得できなかった: %s" % (label, start, end, problem))
+                result.append(None)
+                continue
+            if capped:
+                notes.append("- %s（%s〜%s）は取得の上限に達しており下限値" % (label, start, end))
+            result.append(_agg_rows(rows, key_of))
+        return result
+
+    pages = fetch("gsc.search_analytics_by_page", lambda r: _page_key(r.get("page")), "ページ別")
+    queries = fetch("gsc.search_analytics_by_query", lambda r: r.get("query") or "", "検索語別")
+    pairs = fetch("gsc.search_analytics_by_query_page",
+                  lambda r: (_page_key(r.get("page"))[1], r.get("query") or ""), "検索語×ページ別")
+    published = {slug: date for posts in _posts_by_category().values() for slug, _path, date in posts}
+    base_rev = _git_rev_before("%s 00:00:00" % windows[0][0])
+    end_rev = _git_rev_before("%s 23:59:59" % windows[1][1])
+    experimented = _experiment_slugs(windows[0][0], windows[1][1])
+
+    def marks(slug):
+        return _article_change_marks(slug, base_rev, end_rev) + ("実" if slug in experimented else "")
+
+    return {"prev_ym": prev_ym, "cur_ym": year_month, "days": days, "day_counts": "・".join(counts),
+            "total_prev": totals[0], "total_cur": totals[1], "pages_prev": pages[0], "pages_cur": pages[1],
+            "queries_prev": queries[0], "queries_cur": queries[1], "qp_prev": pairs[0], "qp_cur": pairs[1],
+            "published": published, "marks": marks, "notes": notes}
+
+
+def _build_search_mom(year_month):
+    """(f) search-mom.md: 検索の前月比。失敗しても監査は止めず、「取得できなかった」と書く。"""
+    try:
+        data = _search_mom_data(year_month)
+        text = _search_mom_text(data)
+        if len(text) > SEARCH_MOM_CHAR_CAP:
+            text = _search_mom_text(data, turnover_words=False)
+    except Exception as exc:  # noqa: BLE001 - 入力1つの失敗で月次の全体を止めない
+        eprint("【注意】search-mom.md を作れませんでした: %s: %s" % (type(exc).__name__, exc))
+        text = "# 検索の前月比\n\n- 取得できなかった: %s\n" % type(exc).__name__
+    return _cap_text(text, SEARCH_MOM_CHAR_CAP)
+
+
+MONTHLY_INPUT_FILES = ("reach-channels.md", "reach-pages.md", "search-mom.md", "ctr-candidates.md",
+                       "query-gaps.md", "prev-queue-results.md")
 
 
 def _prepare_monthly_inputs(input_dir, year_month):
@@ -2545,6 +3052,7 @@ def _prepare_monthly_inputs(input_dir, year_month):
         "reach-channels.md": _build_reach_channels(year_month),
         "reach-pages.md": _build_reach_pages(year_month, ga4_payload if not ga4_err else None,
                                              gsc_rows, (gsc_start, month_end)),
+        "search-mom.md": _build_search_mom(year_month),
         "ctr-candidates.md": _build_ctr_candidates(gsc_rows, (gsc_start, month_end), input_dir),
         "query-gaps.md": _build_query_gaps((gsc_start, month_end), page_total),
         "prev-queue-results.md": _build_prev_queue_results(year_month),

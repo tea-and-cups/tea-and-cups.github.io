@@ -455,6 +455,120 @@ def gateway_cases(tmp):
             setattr(gw, n, value)
 
 
+def search_mom_cases(tmp):
+    """15. 月次の「検索の前月比」と記事着地（2027-01-02）。小さなダミーの値だけで、外部APIは起動しない。"""
+    st = lambda i, c, p=5.0: {"i": i, "c": c, "pw": p * i}
+    # クリックの増減の内訳: 前月が無い記事・表示が0の記事・対象月に公開した記事があっても、合計が全体の増減と合う
+    prev = {"a": st(100, 10), "b": st(50, 5), "zero": st(0, 0), "gone": st(20, 2)}
+    cur = {"a": st(200, 8), "b": st(0, 0), "zero": st(30, 1), "late": st(10, 1), "new": st(40, 4)}
+    got = gw._click_breakdown(prev, cur, {"new"}, 20, 17, 2, 1)
+    parts = got["impression"] + got["ctr"] + got["new"] + got["other"] + got["unknown"]
+    check("検索の前月比: クリックの内訳の合計が全体の増減と合う（合わない分は不明）",
+          got["total"] == -3 and abs(parts - got["total"]) < 0.051 and got["new"] == 4 and got["other"] == -1,
+          str(got))
+    got = gw._click_breakdown({"a": st(100, 10)}, {"a": st(200, 12)}, set(), 10, 12, 0, 0)
+    check("検索の前月比: 表示の分=表示の差×前月のクリック率・率の分=率の差×対象月の表示",
+          (got["impression"], got["ctr"], got["unknown"]) == (10.0, -8.0, 0.0), str(got))
+    got = gw._click_breakdown(prev, cur, {"new"}, None, None, 0, 0)
+    check("検索の前月比: 全体の値が無ければ全体の増減と不明は出さない", got["total"] is None and got["unknown"] is None,
+          str(got))
+
+    base = "https://kohaku-jikan.com/posts/a/"
+    agg = gw._agg_rows([{"page": base, "impressions": 100, "clicks": 3, "position": 6.0},
+                        {"page": base + "#q1", "impressions": 40, "clicks": 1, "position": 2.0}],
+                       lambda r: gw._page_key(r["page"]))
+    got = agg[("記事", "a")]
+    check("検索の前月比: #付きURLの行は表示と順位を数えず、クリックだけを記事に足す",
+          len(agg) == 1 and (got["i"], got["c"], got["pw"]) == (100, 4, 600.0), str(agg))
+
+    groups_p = {"old": st(100, 10), "other": st(0, 0)}
+    groups_c = {"old": st(150, 9), "new": st(50, 1), "other": st(0, 0)}
+    mix = gw._mix_decompose(groups_p, groups_c)
+    check("検索の前月比: クリック率の内訳の合計が全体の変化と合う（前月の無い群・表示0の群を含む）",
+          abs(sum(a + b for a, b in mix.values()) - (10 / 200 - 10 / 100)) < 1e-9, str(mix))
+    check("検索の前月比: 前月の表示が0なら内訳を出さない", gw._mix_decompose({"x": st(0, 0)}, groups_c) is None)
+
+    def data(pages_prev, pages_cur, **over):
+        base = {"prev_ym": "2031-04", "cur_ym": "2031-05", "days": 30, "day_counts": "x",
+                "total_prev": st(1000, 30), "total_cur": st(1500, 20), "pages_prev": pages_prev,
+                "pages_cur": pages_cur, "queries_prev": {"q1": st(10, 1), "q2": st(0, 0)},
+                "queries_cur": {"q1": st(20, 0, 12.0), "q3": st(5, 1, 30.0)},
+                "qp_prev": {("s000", "q1"): st(10, 1)}, "qp_cur": {("s000", "q1"): st(20, 0)},
+                "published": {"new": "2031-05-02"}, "marks": lambda s: "", "notes": []}
+        base.update(over)
+        return base
+
+    few = data({("記事", "s000"): st(10, 3), ("記事", "z"): st(0, 0)},
+               {("記事", "s000"): st(0, 0), ("記事", "new"): st(9, 2), ("他", "u"): st(3, 0)})
+    text = gw._search_mom_text(few)
+    check("検索の前月比: 表示0の記事・前月の無い記事があっても本文ができる",
+          "| s000 | 10→0 | 3→0 |" in text and "| new | 0→9 | 0→2 |" in text and "不明" in text, text)
+
+    def many(n):
+        pages_prev = {("記事", "s%03d-%s" % (i, "x" * 30)): st(100 + i, 20) for i in range(n)}
+        pages_cur = {k: st(v["i"], 1 if i % 2 else 40) for i, (k, v) in enumerate(pages_prev.items())}
+        words = {(k[1], "検索語%d %s" % (j, "あ" * 60)): st(9, 1) for k in pages_prev for j in range(8)}
+        return data(pages_prev, pages_cur, qp_prev=words, qp_cur=words)
+
+    small, large = gw._search_mom_text(many(30)), gw._search_mom_text(many(400))
+    check("検索の前月比: 記事が増えても行数は増えない", small.count("\n") == large.count("\n"),
+          "%d %d" % (small.count("\n"), large.count("\n")))
+    empty = gw._search_mom_text(data(None, None, total_prev=None, total_cur=None, queries_prev=None,
+                                     queries_cur=None, qp_prev=None, qp_cur=None))
+    check("検索の前月比: 全部取れなくても止まらず「取得できなかった」を書く", "取得できなかった" in empty, empty)
+
+    saved = {n: getattr(gw, n) for n in ("_run_metrics", "_prepare_experiment_inputs", "_write_article_diffs",
+                                         "_latest_weekly_sns", "_build_reach_channels", "_build_ctr_candidates",
+                                         "_build_query_gaps", "_build_prev_queue_results", "_search_mom_data")}
+    try:
+        calls = []
+
+        def paged(args):
+            start = int(args[args.index("--start-row") + 1])
+            calls.append(start)
+            rows = [{"n": i} for i in range(250)][start:start + 100]
+            return {"status": "ok", "data": {"series": rows}}, "", None
+
+        gw._run_metrics = paged
+        rows, problem, capped = gw._fetch_all_rows(["x"])
+        check("分割取得: 100行ずつ取り切る", len(rows) == 250 and problem is None and not capped
+              and calls == [0, 100, 200], str((len(rows), calls)))
+
+        def broken(service):
+            def run_metrics(args):
+                if args[0] == service:
+                    return None, "", "boom-%s" % service
+                return {"status": "ok", "data": {"series": []}}, "{}", None
+            return run_metrics
+
+        gw._prepare_experiment_inputs = lambda *a: []
+        gw._write_article_diffs = lambda *a: None
+        gw._latest_weekly_sns = lambda *a: None
+        gw._build_reach_channels = lambda *a: "x\n"
+        gw._build_ctr_candidates = lambda *a: "x\n"
+        gw._build_query_gaps = lambda *a: "x\n"
+        gw._build_prev_queue_results = lambda *a: "x\n"
+        for service, name in (("gsc", "search-mom.md"), ("ga4", "reach-pages.md")):
+            gw._run_metrics = broken(service)
+            out_dir = Path(tmp) / ("mom-%s" % service)
+            with contextlib.redirect_stderr(io.StringIO()):
+                files = gw._prepare_monthly_inputs(out_dir, "2026-12")
+            body = (out_dir / name).read_text(encoding="utf-8")
+            check("月次の入力: %s の取得が失敗しても全体は止まらず、%s に「取得できなかった」と書く" % (service, name),
+                  len(files) >= len(gw.MONTHLY_INPUT_FILES) and "取得できなかった" in body, body)
+
+        def crash(ym):
+            raise KeyError("boom")
+
+        gw._search_mom_data = crash
+        with contextlib.redirect_stderr(io.StringIO()):
+            body = gw._build_search_mom("2026-12")
+        check("月次の入力: 集計が例外でも止まらず「取得できなかった」と書く", "取得できなかった" in body, body)
+    finally:
+        for n, value in saved.items():
+            setattr(gw, n, value)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -722,9 +836,9 @@ def main():
         monthly = gw.REQUIRED_SUMMARY_SECTIONS_BY_MODE["monthly"]
         check("gateway: 週次まとめの必須節は 要約・実験の判定・新しい実験の提案・誠実さの重大な指摘・評価できなかったもの",
               weekly == ("## 要約", "## 実験の判定", "## 新しい実験の提案", "## 誠実さの重大な指摘", "## 評価できなかったもの"))
-        check("gateway: 月次まとめは週次の5節＋到達数の振り返り・来月のチャネル配分・前月の作業キューの結果・"
+        check("gateway: 月次まとめは週次の5節＋到達数の振り返り・検索の前月比・来月のチャネル配分・前月の作業キューの結果・"
               "来月の作業キュー案・サイト改善の提案・監査範囲（この順・2026-11-01）",
-              monthly == weekly + ("## 到達数の振り返り", "## 来月のチャネル配分", "## 前月の作業キューの結果",
+              monthly == weekly + ("## 到達数の振り返り", "## 検索の前月比", "## 来月のチャネル配分", "## 前月の作業キューの結果",
                                    "## 来月の作業キュー案", "## サイト改善の提案", "## 監査範囲"))
         check("gateway: 区切りの必須節は 所見・部分監査範囲 だけ（遵守確認（部分）は無い）",
               gw.REQUIRED_PART_SECTIONS_BY_MODE == {"weekly": ("## 所見", "## 部分監査範囲"),
@@ -736,13 +850,14 @@ def main():
         check("gateway: 旧形式（改善指示・遵守確認）の週次ダミーは無効",
               section_check(("## 要約", "## 改善指示", "## 前回採用した指示の遵守確認", "## 評価できなかったもの",
                              "## 成長の判断に足りなかった情報"), weekly) == (False, "missing_sections"))
-        check("gateway: 月次の11節がそろったダミーは有効", section_check(monthly, monthly) == (True, "ok"))
+        check("gateway: 月次の12節がそろったダミーは有効", section_check(monthly, monthly) == (True, "ok"))
         for missing in monthly[len(weekly):]:
             check("gateway: 月次で %s が無いダミーは無効" % missing,
                   section_check([h for h in monthly if h != missing], monthly) == (False, "missing_sections"))
         mprompt = (Path(gw.PROJECT_ROOT) / "growth" / "prompts" / "monthly-audit.md").read_text(encoding="utf-8")
-        check("gateway: 月次まとめのプロンプトは11節をこの順で指示し、作業キューのタグを CTR改修・新規記事執筆 に限る",
-              "要約・実験の判定・新しい実験の提案・誠実さの重大な指摘・評価できなかったもの・到達数の振り返り・" in mprompt
+        check("gateway: 月次まとめのプロンプトは12節をこの順で指示し、作業キューのタグを CTR改修・新規記事執筆 に限る",
+              "要約・実験の判定・新しい実験の提案・誠実さの重大な指摘・評価できなかったもの・到達数の振り返り・検索の前月比・" in mprompt
+              and "## 検索の前月比（月次だけ）" in mprompt and "search-mom.md" in mprompt
               and "来月のチャネル配分・前月の作業キューの結果・来月の作業キュー案・サイト改善の提案・監査範囲" in mprompt
               and "CTR改修 か 新規記事執筆 のどちらか" in mprompt and "誠実さの修正は、この表に入れない" in mprompt
               and "Q番号\tタグ\tslug\tcategory\tGD番号\t内容\t対象指標\t根拠" in mprompt)
@@ -950,6 +1065,7 @@ def main():
         # --- 11〜14. 判定の訂正と gateway の監査 ---
         correct_cases(tmp)
         gateway_cases(tmp)
+        search_mom_cases(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
