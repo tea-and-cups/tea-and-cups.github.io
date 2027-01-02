@@ -2,7 +2,7 @@
 title: モンブラン・栗スイーツに合う紅茶の選び方｜アッサム・ダージリンで秋のペアリング
 slug: monburan-kuri-sweets-koucha-erabikata
 date: 2026-08-08
-updated: 2026-08-08
+updated: 2027-01-02
 description: モンブランや栗きんとんなど栗スイーツに合う紅茶の選び方を紹介。濃厚な生クリーム系にはコクのあるアッサムのミルクティー、上品な甘さの和栗系には香り高いダージリンのストレートがおすすめです。
 tags: [紅茶, 秋, ペアリング, スイーツ]
 hero: /images/monburan-kuri-sweets-koucha-erabikata/hero.webp
@@ -22,11 +22,9 @@ category: tea-leaves
 
 生クリームとマロンクリームを重ねた洋菓子店のモンブランは、口当たりが濃厚でクリーミーです。こうした甘さとコクにしっかり負けない紅茶を合わせたい場合は、ミルクを加えても香りとコクが薄まりにくい茶葉を選ぶのがポイントです。
 
-アッサム地方の茶葉は、渋みとコクがはっきりしていてミルクとの相性がよいとされ、ミルクティーの定番として親しまれています。中でもセカンドフラッシュ（夏摘み）のCTC製法のものは水色が濃く、ミルクを加えても紅茶らしい風味が残りやすいのが特徴です。モンブランの生クリームの甘さに、ミルクティーのコクで応える組み合わせを試してみてください。
+アッサム地方の茶葉は、渋みとコクがはっきりしていてミルクとの相性がよいとされ、ミルクティーの定番として親しまれています。中でもCTC製法のものは水色が濃く、ミルクを加えても紅茶らしい風味が残りやすいのが特徴です。モンブランの生クリームの甘さに、ミルクティーのコクで応える組み合わせを試してみてください。
 
-[![シルバーポット アッサムCTC セカンドフラッシュ ハティマラ茶園BPS](/images/monburan-kuri-sweets-koucha-erabikata/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
-
-★4.73（746件） [紅茶 茶葉 アッサムCTC セカンドフラッシュ ハティマラ茶園BPSはこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.63（1003件） [有機アッサムCTC 茶葉（サンタローサ）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 淹れ方は、通常より茶葉をやや多めにし、しっかり抽出したところに温めた牛乳を注ぐミルクティー仕立てがおすすめです。濃いめに抽出することで、ミルクを加えても紅茶の風味がぼやけにくくなります。さらに濃厚な仕上がりを楽しみたい場合は、[アイスロイヤルミルクティーのいれ方](/posts/ice-royal-milktea/)で紹介している煮出しの分量やコツも参考になります。
 
