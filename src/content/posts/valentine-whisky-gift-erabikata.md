@@ -2,7 +2,7 @@
 title: バレンタインに贈るウイスキーの選び方｜相手別に選ぶ3つの贈り方
 slug: valentine-whisky-gift-erabikata
 date: 2026-12-30
-updated: 2026-12-30
+updated: 2027-01-02
 description: バレンタインにウイスキーを贈るときは、相手の好みをどれだけ知っているかで選びます。初めてならミニボトルの飲み比べ、好みが分かるなら700mlを1本、チョコで渡したいならウイスキー入りの生チョコ。3つの商品の内容を表で比べました。
 tags: [ウイスキー, バレンタイン, ギフト, 飲み比べ, ミニボトル, シングルモルト, ウイスキーチョコ]
 hero: /images/valentine-whisky-gift-erabikata/hero.webp
@@ -94,7 +94,7 @@ drink: whisky
 
 出典: [明治「Hello, Chocolate」ウイスキーとチョコレートのコラム](https://www.meiji.co.jp/hello-chocolate/column/180/)
 
-当サイトからの補足です。ウイスキーは度数が高いので、少量ずつ、無理のない量にとどめてください。
+お酒は適量を。
 
 ## よくある質問
 
