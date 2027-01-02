@@ -113,9 +113,9 @@ category: how-to
 
 淹れ方を身につけるなら、クセの少ないノンフレーバーの茶葉が向きます。イングリッシュブレックファーストのようなブレンドは、色・コク・渋みのバランスがとりやすく、ストレートでもミルクティーでも試せます。
 
-[![AHMAD TEA イングリッシュブレックファースト リーフティー 200g 缶](/images/koucha-kihon-no-irekata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+[![AHMAD TEA イングリッシュブレックファースト リーフティー 200g 缶](/images/koucha-kihon-no-irekata/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200-3s%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★5.00（6件） [AHMAD TEA イングリッシュブレックファースト 200g はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.56（9件） [AHMAD TEA イングリッシュブレックファースト 200g はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824e47d.2f1924c8.5824e47e.651e4eca/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftsutsu-uraura%2Ftominaga-ahmad-ebf200-3s%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 評価は高いものの、まだレビュー件数は少なめです。ただ200gと大容量なので、分量や蒸らし時間を少しずつ変えて何度も淹れ比べる練習台にちょうどよく、クセの少ないといわれるブレンドなので、味の変化を比べやすいはずです。ミルクと合わせたい場合は[ミルクティーに合う茶葉の選び方](/posts/milktea-chaba-milk-hikaku/)も参考になります。
 
