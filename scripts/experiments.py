@@ -21,6 +21,7 @@ r"""Growth Agent の「元に戻せる実験」の台帳 data/experiments.tsv �
   python site/scripts/experiments.py judge <EX-NNNN> 継続|戻し|延長 --reason "<根拠>" [--d D-NNNN]
   python site/scripts/experiments.py judge-due --week-end YYYY-MM-DD [--status <experiments-status.json>] [--dry-run]
   python site/scripts/experiments.py standardize <EX-NNNN> --d D-NNNN
+  python site/scripts/experiments.py correct <EX-NNNN> 継続|戻し --reason "<理由>" [--d D-NNNN]
 
 adopt: 監査の「## 新しい実験の提案」節の ```tsv ブロックから、指定した提案番号の行だけを台帳へ足す。
   同じ「対象」に状態が実装待ち・実行中（継続判定済みを除く）の行があれば拒否する（S-0027 ②）。
@@ -55,6 +56,10 @@ judge: 戻し=状態を戻しにする（設定値はその時点で無効）。
 standardize: 状態が「実行中」で判定が「継続 …」の行（標準化待ち）だけを、状態「標準」にする。窓口の指示で標準のルールに
   格上げし終えたときに使う。--d に標準化の D番号（D-NNNN）が要る。根拠と D番号の欄に追記する。標準になった行は
   list・measure の standardization_pending・busy_targets から外れる（判定・集計の対象にもならない）。
+correct: 記録した判定を訂正する。判定のある行（状態「戻し」か、継続判定済みの「実行中」）だけが対象で、
+  「標準」になった行と、今の判定と同じ判定は拒否する。継続=種別「設定」は標準／種別「ルール」は実行中（標準化待ち）、
+  戻し=状態を戻しにする。元の判定と訂正の日付・理由は根拠の欄に追記する（列は増やさない）。
+  ルールやコードの切り替えは行わない（台帳だけを直す）。
 judge-due: 判定日が --week-end 以前の実行中の行（継続判定済みを除く）に、measure の判定案（継続／戻し／延長）を
   judge と同じ処理で記録する（根拠「中央値 前X 後Y 件数n/m」）。--status があればその判定案を使う（週次 gateway が
   監査の有効判定のあとに呼ぶ）。ルール型の戻しは「RULE_REVERT_NEEDED EX-NNNN」を出す（コードは窓口の指示で戻す）。
@@ -537,6 +542,36 @@ def cmd_standardize(ex_id, d_number, today=None):
     note = "標準化: %s（%s）" % (d_number, today.isoformat())
     row["根拠"] = ("%s；%s" % (row["根拠"], note)) if row["根拠"] else note
     row["D番号"] = ("%s・%s" % (row["D番号"], d_number)) if row["D番号"] else d_number
+    save_ledger(rows)
+    print("%s\t%s\t判定日 %s\t延長 %s\t%s" % (ex_id, row["状態"], row["判定日"], row["延長"], row["判定"]))
+    return 0
+
+
+def cmd_correct(ex_id, verdict, reason, d_number="", today=None):
+    """記録した判定（継続／戻し）を訂正する。元の判定と訂正の日付は根拠の欄に残す。「標準」の行は訂正できない。"""
+    today = today or dt.date.today()
+    if not reason.strip():
+        raise ExperimentError("--reason が空です")
+    if verdict not in ("継続", "戻し"):
+        raise ExperimentError("訂正後の判定は 継続・戻し のいずれか（%s）" % verdict)
+    rows = load_ledger()
+    row = _find(rows, ex_id)
+    old = row["判定"]
+    if row["状態"] == "標準":
+        raise ExperimentError("%s は標準になっているため訂正できません" % ex_id)
+    if not old:
+        raise ExperimentError("%s は判定が記録されていないため訂正できません（状態 %s）" % (ex_id, row["状態"]))
+    if old.startswith(verdict):
+        raise ExperimentError("%s の今の判定は %s です（同じ判定への訂正はできません）" % (ex_id, old))
+    if verdict == "戻し":
+        row["状態"] = "戻し"
+    else:
+        row["状態"] = "標準" if row["種別"] == "設定" else "実行中"
+    row["判定"] = "%s %s" % (verdict, today.isoformat())
+    note = "訂正: 元の判定 %s → %s（訂正日 %s）: %s" % (old, verdict, today.isoformat(), reason.strip())
+    row["根拠"] = ("%s；%s" % (row["根拠"], note)) if row["根拠"] else note
+    if d_number:
+        row["D番号"] = ("%s・%s" % (row["D番号"], d_number)) if row["D番号"] else d_number
     save_ledger(rows)
     print("%s\t%s\t判定日 %s\t延長 %s\t%s" % (ex_id, row["状態"], row["判定日"], row["延長"], row["判定"]))
     return 0
@@ -1251,6 +1286,11 @@ def build_parser():
     p = sub.add_parser("standardize")
     p.add_argument("ex_id")
     p.add_argument("--d", required=True, help="標準化の D番号（D-NNNN）")
+    p = sub.add_parser("correct")
+    p.add_argument("ex_id")
+    p.add_argument("verdict", choices=["継続", "戻し"])
+    p.add_argument("--reason", required=True)
+    p.add_argument("--d", default="", help="D番号（任意）")
     return parser
 
 
@@ -1277,6 +1317,8 @@ def main(argv=None):
             return cmd_judge(args.ex_id, args.verdict, args.reason, args.d)
         if args.command == "standardize":
             return cmd_standardize(args.ex_id, args.d)
+        if args.command == "correct":
+            return cmd_correct(args.ex_id, args.verdict, args.reason, args.d)
     except (ExperimentError, OSError, ValueError) as exc:
         print("【エラー】%s" % exc, file=sys.stderr)
         return 1

@@ -87,13 +87,18 @@
   (2) growth/inputs/<週>/ へ pins-summary.md・ga4-source-medium.md・ga4-source-landing.md・
   ga4-source-landing-compare.md（対象週・前週・直前4週の比較）・gsc-page-week.json・gsc-page-28d.json
   （GSC記事別・対象週／対象週の日曜で終わる28日）・buffer-summary.md・
-  buffer-posts.json・buffer-aggregate.json（送信日時が対象期間のもの）を作り、site/scripts/
-  build-site.sh で手元ビルドを1回行って、dist の記事ページ1件とカテゴリページ1件を区切りRの
+  buffer-posts.json・buffer-aggregate.json（送信日時が対象期間のもの）を作り、dist が古ければ
+  ビルドして（下の「site/dist の鮮度」）、dist の記事ページ1件とカテゴリページ1件を区切りRの
   対象に加える。続けて experiments.py measure で experiments-status.json・pin-14d.json・sns-posts-7d.json
   を同じフォルダへ置く（失敗したら【注意】を出して空の形で置き、続行する・S-0027 ①）。監査の最後に audit.md の「## 監査範囲」節を、各区切り・まとめの実行ログから数えた
   値（truncated_outputs・view_image_calls・切り詰めたファイル・読めた対象/対象総数）の表で置き換える。
   --dry-run・--render-only の画面には英数字だけで JSON ファイルのパスと件数を出し、JSON の中身は
   tmp/codex-gateway/growth-audit-<週>-<dry-run|render-only>.json へ UTF-8 で保存する。
+
+site/dist の鮮度（週次・月次共通）:
+  監査は site/dist の HTML を読むため、dist/index.html が DIST_SOURCE_PATHS より古ければ
+  build-site.sh でビルドしてから進む。ビルドに失敗しても止めず、【注意】を出して監査の入力に
+  「dist は古い」と1行書く。
 
 実験の入力と判定の自動記録（S-0027 ②）:
   採用済みの指示（GD）の遵守確認はしない。growth/ledger/adopted-directives.tsv は凍結し、読まない。
@@ -131,7 +136,8 @@
     1. --model の指定があればそれを使う。
     2. `codex debug models` の一覧に config.toml の model があれば、それを使う。
     3. 一覧に無ければ、表示対象（visibility が list）のうち priority の値が最も小さいモデル
-       （priority が無ければ一覧の先頭）を -m で明示し、標準出力へ【注意】の1行を出す。
+       （priority が無ければ一覧の先頭）を -m で明示し、標準出力へ1行出す（人の対応が要らないため
+       【注意】は付けない）。
     4. 一覧が取れない・読めないときは止めずに、config.toml の model で実行する。
   実行して成果物が無く、かつ出力が MODEL_UNSUPPORTED_RE（「requires a newer version of Codex」
   「is not supported when using Codex」の400エラー）に一致した場合に限り、一覧のうち未試行の
@@ -273,6 +279,8 @@ OUTPUT_PIN_IMAGES_DIR = PROJECT_ROOT / "output" / "Pin-images"
 GROWTH_INPUTS_DIR = PROJECT_ROOT / "growth" / "inputs"
 SITE_DIR = PROJECT_ROOT / "site"
 SITE_DIST_DIR = SITE_DIR / "dist"
+# dist の元ファイル（site/ 起点）。どれかが dist/index.html より新しければ、監査の前にビルドする
+DIST_SOURCE_PATHS = ("src", "public", "astro.config.mjs", "package.json")
 
 # 部分監査用プロンプトの固定パス（--prompt-file には渡さず、gateway が直接読む・D-0255）。
 PART_PROMPT_PATHS = {
@@ -688,9 +696,8 @@ def _select_model(model_override, config_model):
     picked = _best_model(models)
     if picked is None:
         return None
-    print("[codex-gateway]【注意】config のモデルが一覧に無いため別のモデルを使います"
+    print("[codex-gateway] config のモデルが一覧に無いため別のモデルを使います"
           "（config のモデル=%s／使うモデル=%s／Codex CLI=%s）。"
-          "config.toml の model 指定の見直しまたは Codex CLI の更新を検討してください。"
           % (config_model or "不明", picked, _codex_cli_version() or "不明"))
     sys.stdout.flush()
     return picked
@@ -747,7 +754,7 @@ def _exec_with_model_fallback(build_cmd, model_override, config_model, child_env
 
     build_cmd(model) は -m を含むコマンド配列を返す（model が None なら -m を付けない）。
     check(stdout) は (成功したか, 付随情報) を返す。成功しなかった場合に限り再試行を判定する。
-    戻り値は dict（stdout / stderr / returncode / timed_out / log_path / info / model / retried）。
+    戻り値は dict（stdout / stderr / returncode / timed_out / log_path / ok / info / model / retried）。
     起動自体の失敗（OSError）はそのまま送出する。
     """
     attempt_model = model_override  # None なら -m を付けず config の値に従う（従来どおり）
@@ -792,7 +799,7 @@ def _exec_with_model_fallback(build_cmd, model_override, config_model, child_env
                 continue
         return {
             "stdout": stdout, "stderr": stderr_text, "returncode": returncode,
-            "timed_out": timed_out, "log_path": log_path, "info": info,
+            "timed_out": timed_out, "log_path": log_path, "ok": ok, "info": info,
             "model": effective, "retried": retried,
         }
 
@@ -1736,6 +1743,42 @@ def _build_site_for_audit():
     return {"ok": True, "elapsed": elapsed, "reason": None}
 
 
+def _latest_source_mtime():
+    """DIST_SOURCE_PATHS（site/ 起点）の中で最も新しい更新時刻。削除も拾えるようフォルダの時刻も見る。"""
+    latest = 0.0
+    for name in DIST_SOURCE_PATHS:
+        root = SITE_DIR / name
+        if root.is_file():
+            latest = max(latest, root.stat().st_mtime)
+            continue
+        for dirpath, _dirs, filenames in os.walk(root):
+            latest = max([latest, os.path.getmtime(dirpath)]
+                         + [os.path.getmtime(os.path.join(dirpath, f)) for f in filenames])
+    return latest
+
+
+def _ensure_dist_fresh():
+    """site/dist が元ファイルより古ければ（または無ければ）手元でビルドする。失敗しても止めない。
+    戻り値: dict（ok=dist を最新として扱えるか／built=今回ビルドしたか／elapsed=秒／reason=失敗理由か None）
+    """
+    index = SITE_DIST_DIR / "index.html"
+    if index.is_file() and index.stat().st_mtime >= _latest_source_mtime():
+        return {"ok": True, "built": False, "elapsed": 0, "reason": None}
+    eprint("site/dist が元ファイルより古いため、手元でビルドします ...")
+    build = _build_site_for_audit()
+    if not build["ok"]:
+        eprint("【注意】site/dist のビルドに失敗しました。dist は古いまま監査を続けます: %s" % build["reason"])
+    return {"ok": build["ok"], "built": build["ok"], "elapsed": build["elapsed"], "reason": build["reason"]}
+
+
+def _stale_dist_note(dist_state):
+    """ビルドに失敗したときだけ、監査の入力へ書く1行を返す（それ以外は None）。"""
+    if not dist_state or dist_state["ok"]:
+        return None
+    return ("dist は古い（site/dist のビルドに失敗したため既存の dist を使う・dist のビルド日時 %s・ビルド失敗: %s）"
+            % (_dist_built_at(), dist_state["reason"]))
+
+
 def _dist_built_at():
     index = SITE_DIST_DIR / "index.html"
     try:
@@ -1893,18 +1936,19 @@ def _prepare_weekly_inputs(input_dir, since_date, until_date, pin_notes=None):
     add_item(display("buffer-aggregate.json"), input_dir / "buffer-aggregate.json",
              "今週の入力・Bufferチャネル別集計（契約JSONを加工せず保存）")
 
-    # (d) GD-0005 の判定用: 手元のビルドを1回行い、記事ページ1件とカテゴリページ1件を対象に加える
-    eprint("weekly input (d): building site/dist locally ...")
-    build = _build_site_for_audit()
+    # (d) GD-0005 の判定用: dist が古ければ手元でビルドし、記事ページ1件とカテゴリページ1件を対象に加える
+    build = _ensure_dist_fresh()
     built_at = _dist_built_at()
     article_page, category_page, how = _pick_dist_pages(since_date, until_date)
-    dist = {"build_ok": build["ok"], "build_seconds": build["elapsed"], "build_reason": build["reason"],
+    dist = {"build_ok": build["ok"], "built": build["built"], "build_seconds": build["elapsed"],
+            "build_reason": build["reason"],
             "dist_built_at": built_at, "article_page": article_page, "category_page": category_page}
-    if build["ok"]:
+    if build["built"]:
         build_note = "site/dist は今回の手元ビルド（%s・%d秒）" % (built_at, build["elapsed"])
+    elif build["ok"]:
+        build_note = "site/dist は元ファイルより新しいためビルドし直していない（dist のビルド日時 %s）" % built_at
     else:
-        build_note = "site/dist のビルドに失敗したため既存の dist を使う（dist のビルド日時 %s・ビルド失敗: %s）" % (
-            built_at, build["reason"])
+        build_note = _stale_dist_note(build)
     first = True
     for page in (article_page, category_page):
         if not page:
@@ -2196,6 +2240,8 @@ def _build_reach_pages(year_month, ga4_payload, gsc_rows, gsc_period):
     lines.append("- 合計（GA4 /posts/ の sessions）: 当月 %d（%d記事）／前月 %d（%d記事）%s" % (
         sum(cur.values()), len(cur), sum(prev.values()), len(prev),
         "（--limit 100 に達しており下限値）" if _lower_bound(ga4_payload) or _lower_bound(prev_payload) else ""))
+    lines.append("- （注）上の GA4 の合計は記事ごとの sessions の足し上げで、記事着地の数ではない。1回の訪問で複数のページを"
+                 "見るとページごとに数えるため、reach-channels.md の全ページの sessions を上回ることがある")
     lines.append("- 前月の行が無い記事: %d件（うち当月公開 %d件）" % (
         sum(1 for s in cur if s not in prev), sum(1 for s in cur if s not in prev and s in new_slugs)))
     lines.append("- 合計（GSC 記事ページ・上位100ページの範囲）: 表示 %d→%d・クリック %d→%d（前の28日→28日）" % (
@@ -3079,10 +3125,13 @@ def _top_category_page(input_dir):
     return None, "gsc-page-28d.json に使える行が無い"
 
 
-def _monthly_s_items(target, year_month):
+def _monthly_s_items(target, year_month, dist_state=None):
     """月次の区切りS（当月に変更した恒久アセット＋検索表示の多いカテゴリページ1件）の材料。"""
     month_start, month_end = _monthly_period(year_month)
     items = []
+    stale = _stale_dist_note(dist_state)
+    if stale:
+        items.append({"chars": 0, "images": 0, "lines": ["- （注）%s" % stale]})
     for rel, dist_candidates in _permanent_asset_changes(month_start, month_end):
         lines = ["- site/%s【当月に変更あり】" % rel]
         for d in dist_candidates:
@@ -3137,7 +3186,7 @@ def _monthly_p_items(target, year_month):
             for category, slug, reason in samples]
 
 
-def _build_partitions(mode, since, until, month, target, weekly_inputs=None):
+def _build_partitions(mode, since, until, month, target, weekly_inputs=None, dist_state=None):
     """mode に応じて区切りの計画（各 {name, chars, images, lines, count}）を返す（D-0255）。"""
     if mode == "weekly":
         input_items = weekly_inputs["items"] if weekly_inputs else None
@@ -3146,7 +3195,7 @@ def _build_partitions(mode, since, until, month, target, weekly_inputs=None):
     if mode == "monthly":
         return (_pack_items(_monthly_a_items(target, month), "A")
                 + _pack_items(_monthly_g_items(month), "G")
-                + _pack_items(_monthly_s_items(target, month), "S")
+                + _pack_items(_monthly_s_items(target, month, dist_state), "S")
                 + _pack_items(_monthly_p_items(target, month), "P"))
     return []
 
@@ -3288,7 +3337,7 @@ def _run_one_audit_step(build_cmd, prompt_text, output_path, model_override, con
     scan = _scan_rollout(thread_id)
     truncated, view_calls = scan["truncated"], scan["view_image"]
     token_usage = _rollout_last_token_usage(thread_id)
-    ok, info = result["info"]
+    ok, info = result["ok"], result["info"]
     return {
         "ok": ok, "info": info, "elapsed": int(time.time() - started_at),
         "log_path": result["log_path"], "model": result["model"],
@@ -3441,12 +3490,14 @@ def run_growth_audit(purpose, prompt_file, output_file, model_override=None,
         weekly_inputs = _prepare_weekly_inputs(input_dir, since, until, pin_notes)
 
     monthly_inputs = None
+    dist_state = None
     if mode == "monthly":
+        dist_state = _ensure_dist_fresh()  # 週次は _prepare_weekly_inputs が行う
         # 月次の入力（実験の状態・GSC・GA4・sns.md・到達数などの md）を区切りの計画より先に作る。
         # 区切りの計画が ga4-page-traffic.json・gsc-page-28d.json を読むため、--dry-run でも作る（2026-11-01）。
         monthly_inputs = _prepare_monthly_inputs(_input_dir_for_output(target), effective_month)
 
-    partitions = _build_partitions(mode, since, until, effective_month, target, weekly_inputs)
+    partitions = _build_partitions(mode, since, until, effective_month, target, weekly_inputs, dist_state)
     parts_dir = target.parent / "parts"
     part_sections = REQUIRED_PART_SECTIONS_BY_MODE[mode]
     summary_sections = REQUIRED_SUMMARY_SECTIONS_BY_MODE[mode]

@@ -20,6 +20,10 @@ experiments.py の関数をそのまま呼ぶ（テスト側で判定を再実�
   9. codex-gateway.py: 新しい必須節（足りない節があれば無効）・遵守確認の除去・judge-due の結果の受け取り
  10. search-ctr は記事単位（同じ記事は1つ）・1提案2本まで・同じ週の合計2本まで・EX-IL1 の7本は 2026-12-09 まで
      拒否（D-0332）／ほかの対象は今のまま／gateway の _busy_slugs が pending_rules（実験ID）の slug を台帳から拾う
+ 11. correct: 判定の訂正（元の判定と訂正日が根拠に残る・理由なし／無い番号／標準は拒否）
+ 12. codex-gateway.py の growth-audit: 全区切り・1区切り・まとめの失敗は status error と終了コード5、全成功は ok と0
+ 13. モデルを一覧から選んだときは【注意】なし・非対応で再試行したときは【注意】あり
+ 14. dist が古い・新しい・ビルド失敗の3通り
 
 使い方:
   python site/scripts/test-experiments.py
@@ -273,6 +277,182 @@ def search_ctr_cases(tmp):
     got = gw._busy_slugs(g_dir, g_ledger)
     check("[G] gateway: _busy_slugs が実装待ちの search-ctr の slug（台帳から）と実行中の range の slug を拾う",
           got == {"p-a", "p-b", "r-a"}, str(got))
+
+
+def correct_cases(tmp):
+    """11. correct（判定の訂正）。"""
+    def row(ex_id, state, kind, verdict):
+        r = dict.fromkeys(ex.COLUMNS, "")
+        r.update({"実験ID": ex_id, "状態": state, "種別": kind, "対象": "pin-hook", "範囲": "pin>=503",
+                  "主指標": "pin-impr-14d", "開始日": "2026-12-07", "判定日": "2026-12-28", "延長": "0",
+                  "判定": verdict, "根拠": "元の根拠", "D番号": "D-0001"})
+        return r
+
+    ex.save_ledger([row("EX-0001", "戻し", "ルール", "戻し 2027-01-02"),
+                    row("EX-0002", "標準", "設定", "継続 2027-01-02"),
+                    row("EX-0003", "実行中", "ルール", ""),
+                    row("EX-0004", "戻し", "設定", "戻し 2027-01-02")])
+    ledger_bytes = lambda: Path(ex.LEDGER).read_bytes()
+    day = dt.date(2027, 1, 2)
+    before = ledger_bytes()
+    for label, args in (("理由が空", ("EX-0001", "継続", "  ")), ("台帳に無い実験ID", ("EX-0099", "継続", "理由")),
+                        ("標準の実験", ("EX-0002", "戻し", "理由")), ("判定の無い実験", ("EX-0003", "継続", "理由")),
+                        ("今の判定と同じ", ("EX-0001", "戻し", "理由"))):
+        check("correct 拒否: %s（台帳は変わらない）" % label,
+              run(ex.cmd_correct, *args, today=day) == 1 and ledger_bytes() == before)
+    check("main: correct は --reason が無ければ引数エラー", _main_exit(["correct", "EX-0001", "継続"]) == 2)
+    check("correct EX-0001 継続 は終了コード0", run(ex.cmd_correct, "EX-0001", "継続", "比較の範囲が違った", today=day) == 0)
+    r1 = by_id(ex.load_ledger(), "EX-0001")
+    check("訂正（ルール）: 実行中・判定は継続・根拠に元の判定と訂正日と理由・列は増えない",
+          (r1["状態"], r1["判定"]) == ("実行中", "継続 2027-01-02")
+          and r1["根拠"] == "元の根拠；訂正: 元の判定 戻し 2027-01-02 → 継続（訂正日 2027-01-02）: 比較の範囲が違った"
+          and tuple(r1) == ex.COLUMNS, str(r1))
+    check("訂正した行は standardize できる", run(ex.cmd_standardize, "EX-0001", "D-9999", today=day) == 0
+          and by_id(ex.load_ledger(), "EX-0001")["状態"] == "標準")
+    before = ledger_bytes()
+    check("標準になったら訂正できない", run(ex.cmd_correct, "EX-0001", "戻し", "再", today=day) == 1
+          and ledger_bytes() == before)
+    check("訂正（設定の戻し→継続）は標準になる", run(ex.cmd_correct, "EX-0004", "継続", "理由", today=day) == 0
+          and by_id(ex.load_ledger(), "EX-0004")["状態"] == "標準")
+
+
+def _fake_codex(outcomes, calls):
+    """gw._run_codex_exec の代役。outcomes は出力先ファイル名（拡張子なし）→ "ok"／"turn_failed"／"no_output"。
+    codex は起動せず、-o の出力先へ必須節のあるダミーを書くかどうかだけを切り替える。"""
+    def fake(cmd, env, timeout, input_text=None):
+        path = Path(cmd[cmd.index("-o") + 1])
+        calls.append(path.stem)
+        outcome = outcomes.get(path.stem, "ok")
+        if outcome == "turn_failed":
+            return json.dumps({"type": "turn.failed", "error": {"message": "boom"}}), "", 1, False
+        if outcome == "ok":
+            sections = gw.REQUIRED_PART_SECTIONS + gw.REQUIRED_SUMMARY_SECTIONS
+            path.write_text("\n".join("%s\n- ダミー\n" % h for h in sections), encoding="utf-8")
+        return json.dumps({"type": "thread.started", "thread_id": "dummy"}), "", 0, False
+    return fake
+
+
+def gateway_cases(tmp):
+    """12〜14. growth-audit の成否・モデルの出力・dist の鮮度。codex・ビルド・外部APIは起動しない。"""
+    base = Path(tmp) / "gw-audit"
+    base.mkdir()
+    names = ("_run_codex_exec", "_read_prompt", "_codex_real_exe", "ensure_models_cache_consistent",
+             "_codex_child_env", "_config_model", "_available_models", "_codex_cli_version", "_scan_rollout",
+             "_rollout_last_token_usage", "_prepare_monthly_inputs", "_build_partitions", "_ensure_dist_fresh",
+             "_build_site_for_audit", "_permanent_asset_changes", "_top_category_page", "_run_metrics",
+             "_prepare_experiment_inputs", "_pick_dist_pages", "LOG_DIR", "AUDIT_OUTPUTS_DIR", "SITE_DIR",
+             "SITE_DIST_DIR")
+    saved = {n: getattr(gw, n) for n in names}
+    real_ensure = gw._ensure_dist_fresh
+    try:
+        gw.LOG_DIR = base / "logs"
+        gw.LOG_DIR.mkdir()
+        gw.AUDIT_OUTPUTS_DIR = base / "outputs"
+        gw._read_prompt = lambda *a: ("まとめ {{TARGETS}}", None)
+        gw._codex_real_exe = lambda: "codex-not-launched"
+        gw.ensure_models_cache_consistent = lambda: None
+        gw._codex_child_env = lambda: None
+        gw._config_model = lambda: "m-config"
+        gw._available_models = lambda: [{"slug": "m-config"}, {"slug": "m-other"}]
+        gw._codex_cli_version = lambda: "0.0.0"
+        gw._scan_rollout = lambda thread_id: {"truncated": 0, "view_image": 0}
+        gw._rollout_last_token_usage = lambda thread_id: None
+        gw._prepare_monthly_inputs = lambda *a: []
+        gw._ensure_dist_fresh = lambda: {"ok": True, "built": False, "elapsed": 0, "reason": None}
+        gw._build_partitions = lambda *a: [{"name": n, "chars": 1, "images": 0, "lines": ["- x"], "count": 1}
+                                           for n in ("A-1", "A-2", "A-3")]
+
+        def audit(label, outcomes):
+            calls, out = [], io.StringIO()
+            gw._run_codex_exec = _fake_codex(outcomes, calls)
+            target = gw.AUDIT_OUTPUTS_DIR / label / "audit.md"
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = gw.run_growth_audit("growth-audit", "unused.md", str(target), mode="monthly",
+                                           month="2026-12")
+            last = json.loads(out.getvalue().strip().splitlines()[-1])
+            return code, last["status"], calls
+
+        for failure in ("turn_failed", "no_output"):
+            code, status, calls = audit("all-" + failure, {n: failure for n in ("A-1", "A-2", "A-3", "audit")})
+            check("growth-audit: 全区切りが失敗（%s）→ status error・終了コード5・まとめは実行しない" % failure,
+                  (code, status) == (5, "error") and "audit" not in calls, str((code, status, calls)))
+        code, status, calls = audit("one", {"A-2": "no_output"})
+        check("growth-audit: 1区切りだけ失敗 → status error・終了コード5・まとめは実行しない",
+              (code, status, calls) == (5, "error", ["A-1", "A-2"]), str((code, status, calls)))
+        code, status, calls = audit("summary", {"audit": "turn_failed"})
+        check("growth-audit: まとめだけ失敗 → status error・終了コード5",
+              (code, status, calls) == (5, "error", ["A-1", "A-2", "A-3", "audit"]), str((code, status, calls)))
+        code, status, calls = audit("ok", {})
+        check("growth-audit: 全成功 → status ok・終了コード0",
+              (code, status, calls) == (0, "ok", ["A-1", "A-2", "A-3", "audit"]), str((code, status, calls)))
+
+        # 13. モデル
+        gw._config_model = lambda: "m-gone"
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            picked = gw._select_model(None, "m-gone")
+        check("一覧から選んだときは1行出し、【注意】は付けない",
+              picked == "m-config" and len(out.getvalue().strip().splitlines()) == 1
+              and "【注意】" not in out.getvalue(), out.getvalue())
+        replies = iter(["The 'm-config' model is not supported when using Codex with a ChatGPT account.", ""])
+        gw._run_codex_exec = lambda cmd, env, timeout, input_text=None: (next(replies), "", 1, False)
+        results = iter([(False, None), (True, None)])
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            result = gw._exec_with_model_fallback(lambda m: ["x"], None, "m-config", None,
+                                                  gw.LOG_DIR / "retry.jsonl", 1, lambda s: next(results))
+        check("非対応で再試行したときは【注意】を出し、ok は2回目の結果",
+              result["ok"] and result["retried"] and "【注意】" in out.getvalue(), out.getvalue())
+
+        # 14. dist の鮮度
+        gw._ensure_dist_fresh = real_ensure
+        gw.SITE_DIR = base / "site"
+        gw.SITE_DIST_DIR = gw.SITE_DIR / "dist"
+        (gw.SITE_DIR / "src" / "content").mkdir(parents=True)
+        gw.SITE_DIST_DIR.mkdir()
+        source = gw.SITE_DIR / "src" / "content" / "a.md"
+        source.write_text("a", encoding="utf-8")
+        index = gw.SITE_DIST_DIR / "index.html"
+        index.write_text("x", encoding="utf-8")
+        builds = []
+        outcome = {"ok": True}
+
+        def fake_build():
+            builds.append(1)
+            return {"ok": outcome["ok"], "elapsed": 1, "reason": None if outcome["ok"] else "rc=1 boom"}
+
+        gw._build_site_for_audit = fake_build
+        now = time.time()
+        stamp = lambda p, t: os.utime(p, (t, t))
+        for p in (source, source.parent, source.parent.parent):
+            stamp(p, now - 100)
+        stamp(index, now)
+        state = gw._ensure_dist_fresh()
+        check("dist が新しい → ビルドしない", state["ok"] and not state["built"] and not builds, str(state))
+        stamp(source, now + 100)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            state = gw._ensure_dist_fresh()
+        check("dist が古い → ビルドする", state["ok"] and state["built"] and len(builds) == 1
+              and "【注意】" not in err.getvalue(), str(state))
+        outcome["ok"] = False
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            state = gw._ensure_dist_fresh()
+        check("ビルド失敗 → 止めずに【注意】を出す", not state["ok"] and "【注意】" in err.getvalue(), str(state))
+
+        gw._permanent_asset_changes = lambda *a: []
+        gw._top_category_page = lambda d: (None, "x")
+        lines = [l for i in gw._monthly_s_items(gw.AUDIT_OUTPUTS_DIR / "m" / "audit.md", "2026-12", state)
+                 for l in i["lines"]]
+        check("ビルド失敗 → 月次の区切りの入力に「dist は古い」の1行", len(lines) == 1 and "dist は古い" in lines[0],
+              str(lines))
+        gw._run_metrics = lambda args: (None, "", "dummy")
+        gw._prepare_experiment_inputs = lambda *a: []
+        gw._pick_dist_pages = lambda *a: (None, None, "x")
+        with contextlib.redirect_stderr(io.StringIO()):
+            weekly = gw._prepare_weekly_inputs(base / "weekly-inputs", "2026-12-21", "2026-12-27")
+        lines = [l for i in weekly["items"] for l in i["lines"] if "dist は古い" in l]
+        check("ビルド失敗 → 週次の区切りの入力に「dist は古い」の1行", len(lines) == 1, str(lines))
+    finally:
+        for n, value in saved.items():
+            setattr(gw, n, value)
 
 
 def main():
@@ -766,6 +946,10 @@ def main():
 
         # --- 10. search-ctr は記事単位・週2本・EX-IL1 の凍結（D-0332） ---
         search_ctr_cases(tmp)
+
+        # --- 11〜14. 判定の訂正と gateway の監査 ---
+        correct_cases(tmp)
+        gateway_cases(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
