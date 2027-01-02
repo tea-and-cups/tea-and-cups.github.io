@@ -126,12 +126,16 @@
   そのとき標準出力の1行JSONに timeout_rescued: true を含める。成果物が無ければ
   従来どおり終了コード 5。終了コードの意味は追加も変更もしない。
 
-モデル非対応の自動切替について（D-0243・2026-09-27）:
-  ~/.codex/config.toml の model が Codex CLI の対応範囲より先に進むと、codex exec が
-  「The '<model>' model requires a newer version of Codex」（HTTP 400）で失敗する。
-  gateway はまず従来どおり config のモデル（--model 指定時はそのモデル）で実行し、
-  成果物が無く、かつ出力が MODEL_UNSUPPORTED_RE に一致した場合に限り、FALLBACK_MODEL を
-  -m で明示して1回だけ再試行する。再試行した回は標準出力へ【注意】の1行を出す。
+モデルの決め方と自動切替について（D-0243・2026-09-27／D-0368）:
+  全用途共通で次の順に決める。
+    1. --model の指定があればそれを使う。
+    2. `codex debug models` の一覧に config.toml の model があれば、それを使う。
+    3. 一覧に無ければ、表示対象（visibility が list）のうち priority の値が最も小さいモデル
+       （priority が無ければ一覧の先頭）を -m で明示し、標準出力へ【注意】の1行を出す。
+    4. 一覧が取れない・読めないときは止めずに、config.toml の model で実行する。
+  実行して成果物が無く、かつ出力が MODEL_UNSUPPORTED_RE（「requires a newer version of Codex」
+  「is not supported when using Codex」の400エラー）に一致した場合に限り、一覧のうち未試行の
+  モデル（一覧が取れないときだけ FALLBACK_MODEL）で1回だけ再試行し、【注意】の1行を出す。
   利用上限・認証・ネットワーク等のそれ以外の失敗では再試行せず、従来の終了コードで返す。
   共有設定（~/.codex/config.toml）と Codex CLI 本体は変更しない。
 
@@ -238,13 +242,15 @@ GROWTH_AUDIT_HARDENING_ARGS = [
 PRUNE_AGE_DAYS = 30
 PRUNE_MAX_DIRS = 20
 
-# モデル非対応の自動切替（D-0243）。予備モデルは Codex CLI 0.145.0 で実際に成功した実績のある
-# モデル（2026-09-26 05:11〜05:15 の gateway 実行4回・セッション記録の model=gpt-5.6-sol）。
-FALLBACK_MODEL = "gpt-5.6-sol"
-# 「モデル非対応」の判別文字列（2026-09-06・2026-09-27 の gateway ログ／L070 で同一文言を確認）:
-#   "The 'gpt-6-astra' model requires a newer version of Codex. Please upgrade ..."
+# モデル非対応の自動切替（D-0243・D-0368）。FALLBACK_MODEL は `codex debug models` の一覧が
+# 取れないときだけの予備（一覧が取れれば、その中の未試行のモデルを使う）。
+FALLBACK_MODEL = "gpt-5.6-luna"
+# 「モデル非対応」の判別文字列（gateway ログで確認した2種類）:
+#   "The 'gpt-6-astra' model requires a newer version of Codex. Please upgrade ..."（L070）
+#   "The 'gpt-5.6-terra' model is not supported when using Codex with a ChatGPT account."（L083・L164）
 # 利用上限・認証・ネットワーク等の他の失敗にはこの文言が出ないため、再試行の対象にならない。
-MODEL_UNSUPPORTED_RE = re.compile(r"model requires a newer version of codex", re.IGNORECASE)
+MODEL_UNSUPPORTED_RE = re.compile(
+    r"model (?:requires a newer version of codex|is not supported when using codex)", re.IGNORECASE)
 CONFIG_TOML_PATH = HOME / ".codex" / "config.toml"
 
 # growth-audit の追加の締め付け（2026-09-28・完了条件1〜6）。出力の切り詰め上限の緩和。
@@ -628,6 +634,68 @@ def _is_model_unsupported(*texts):
     return any(MODEL_UNSUPPORTED_RE.search(t or "") for t in texts)
 
 
+_MODELS_MEMO = []  # _available_models() の結果（1回の起動で1回だけ取得する）
+
+
+def _fetch_models():
+    """`codex debug models` の一覧（slug を持つ辞書のリスト）を返す。取れない・読めなければ None。"""
+    try:
+        proc = subprocess.run(
+            ["codex", "debug", "models"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DEBUG_MODELS_TIMEOUT_SEC,
+        )
+        if proc.returncode != 0:
+            return None
+        entries = json.loads(proc.stdout)["models"]
+        models = [m for m in entries if isinstance(m, dict) and isinstance(m.get("slug"), str)]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+    return models or None
+
+
+def _available_models():
+    if not _MODELS_MEMO:
+        _MODELS_MEMO.append(_fetch_models())
+        if _MODELS_MEMO[0] is None:
+            eprint("`codex debug models` の一覧を取得できませんでした。config.toml の model で実行します。")
+    return _MODELS_MEMO[0]
+
+
+def _best_model(models, exclude=None):
+    """表示対象（visibility が list か未指定）のうち priority が最も小さい slug。無ければ None。
+    priority の項目が無ければ一覧の先頭を使う。
+    """
+    visible = [m for m in models
+               if m.get("visibility") in (None, "list") and m["slug"] != exclude]
+    if not visible:
+        return None
+    ranked = [m for m in visible if isinstance(m.get("priority"), int)]
+    return (min(ranked, key=lambda m: m["priority"]) if ranked else visible[0])["slug"]
+
+
+def _select_model(model_override, config_model):
+    """-m で明示するモデルを返す。None なら config.toml の model に従う（モジュール冒頭の1〜4の順）。"""
+    if model_override:
+        return model_override
+    models = _available_models()
+    if models is None or any(m["slug"] == config_model for m in models):
+        return None
+    picked = _best_model(models)
+    if picked is None:
+        return None
+    print("[codex-gateway]【注意】config のモデルが一覧に無いため別のモデルを使います"
+          "（config のモデル=%s／使うモデル=%s／Codex CLI=%s）。"
+          "config.toml の model 指定の見直しまたは Codex CLI の更新を検討してください。"
+          % (config_model or "不明", picked, _codex_cli_version() or "不明"))
+    sys.stdout.flush()
+    return picked
+
+
 def _read_prompt(purpose, method, prompt_file):
     """--prompt-file を読む。戻り値は (prompt or None, 失敗時の終了コード or None)。"""
     if shutil.which("codex") is None:
@@ -645,7 +713,8 @@ def _read_prompt(purpose, method, prompt_file):
 
 
 def _prepare_exec(purpose, model_override):
-    """用途共通の実行準備。戻り値は (started_at, log_path, child_env, config_model)。
+    """用途共通の実行準備。戻り値は (started_at, log_path, child_env, config_model, run_model)。
+    run_model は -m で明示するモデル（None なら config.toml の model に従う）。
 
     キャッシュ正規化（D-0204）と codex-resources の PATH 追加（L043）はここで行う。
     """
@@ -664,15 +733,17 @@ def _prepare_exec(purpose, model_override):
         eprint("codex-resources を解決できず。既定の環境で codex exec を実行します。")
 
     config_model = _config_model()
-    primary_model = model_override or config_model
+    run_model = _select_model(model_override, config_model)
     eprint("使用モデル（1回目）: %s（%s）"
-           % (primary_model or "不明", "--model 指定" if model_override else "config.toml の値"))
-    return started_at, log_path, child_env, config_model
+           % (run_model or config_model or "不明",
+              "--model 指定" if model_override
+              else "一覧から選択" if run_model else "config.toml の値"))
+    return started_at, log_path, child_env, config_model, run_model
 
 
 def _exec_with_model_fallback(build_cmd, model_override, config_model, child_env,
                               log_path, timeout, check, input_text=None, prompt_len=0):
-    """codex exec を実行し、モデル非対応のときだけ予備モデルで1回再試行する（D-0243・用途共通）。
+    """codex exec を実行し、モデル非対応のときだけ別のモデルで1回再試行する（D-0243・用途共通）。
 
     build_cmd(model) は -m を含むコマンド配列を返す（model が None なら -m を付けない）。
     check(stdout) は (成功したか, 付随情報) を返す。成功しなかった場合に限り再試行を判定する。
@@ -701,19 +772,24 @@ def _exec_with_model_fallback(build_cmd, model_override, config_model, child_env
         ok, info = check(stdout)
 
         # 成果物が無く、出力がモデル非対応の文言に一致し、まだ再試行しておらず、
-        # 予備モデルが1回目と別のときだけ、予備モデルを明示して1回だけ再試行する。
+        # 試していないモデルがあるときだけ、それを明示して1回だけ再試行する。
         effective = attempt_model or config_model
-        if (not ok and not retried and effective != FALLBACK_MODEL
-                and _is_model_unsupported(stdout, stderr_text)):
-            print("[codex-gateway]【注意】モデル非対応のため予備モデルで再試行しました"
-                  "（config のモデル=%s／予備モデル=%s／Codex CLI=%s）。"
-                  "config.toml の model 指定の見直しまたは Codex CLI の更新を検討してください。"
-                  % (effective or "不明", FALLBACK_MODEL, _codex_cli_version() or "不明"))
-            sys.stdout.flush()
-            eprint("使用モデル（2回目・予備）: %s" % FALLBACK_MODEL)
-            attempt_model = FALLBACK_MODEL
-            retried = True
-            continue
+        if not ok and not retried and _is_model_unsupported(stdout, stderr_text):
+            models = _available_models()
+            if models is None:
+                fallback = FALLBACK_MODEL if effective != FALLBACK_MODEL else None
+            else:
+                fallback = _best_model(models, exclude=effective)
+            if fallback:
+                print("[codex-gateway]【注意】モデル非対応のため予備モデルで再試行しました"
+                      "（非対応のモデル=%s／予備モデル=%s／Codex CLI=%s）。"
+                      "config.toml の model 指定の見直しまたは Codex CLI の更新を検討してください。"
+                      % (effective or "不明", fallback, _codex_cli_version() or "不明"))
+                sys.stdout.flush()
+                eprint("使用モデル（2回目・予備）: %s" % fallback)
+                attempt_model = fallback
+                retried = True
+                continue
         return {
             "stdout": stdout, "stderr": stderr_text, "returncode": returncode,
             "timed_out": timed_out, "log_path": log_path, "info": info,
@@ -733,9 +809,9 @@ def run_exec(purpose, prompt_file, out_name, model_override=None):
                     "~/Downloads が存在しません: %s" % DOWNLOADS_DIR)
 
     # (1) 実行開始時刻の記録・キャッシュ正規化・子プロセス環境の準備
-    started_at, log_path, child_env, config_model = _prepare_exec(purpose, model_override)
+    started_at, log_path, child_env, config_model, run_model = _prepare_exec(purpose, model_override)
 
-    # (2) codex exec を非対話実行する（モデル非対応のときだけ予備モデルで1回再試行する・D-0243）
+    # (2) codex exec を非対話実行する（モデル非対応のときだけ別のモデルで1回再試行する・D-0243）
     # --skip-git-repo-check: このプロジェクトのルート直下は非Git管理（D-0043）のため、
     # これを付けないと codex exec が "Not inside a trusted directory" で即座に失敗する。
     def build_cmd(model):
@@ -756,7 +832,7 @@ def run_exec(purpose, prompt_file, out_name, model_override=None):
         return source is not None, (thread_id, source, how)
 
     try:
-        result = _exec_with_model_fallback(build_cmd, model_override, config_model, child_env,
+        result = _exec_with_model_fallback(build_cmd, run_model, config_model, child_env,
                                            log_path, EXEC_TIMEOUT_SEC, check,
                                            prompt_len=len(prompt))
     except OSError as exc:
@@ -3415,6 +3491,7 @@ def run_growth_audit(purpose, prompt_file, output_file, model_override=None,
     if child_env is not None:
         eprint("codex exec の子プロセス PATH 先頭に codex-resources を追加します（L043 対策）。")
     config_model = _config_model()
+    run_model = _select_model(model_override, config_model)  # image-gen と同じ決め方（全区切り共通）
     reasoning_effort = GROWTH_AUDIT_EFFORT
 
     overall_started = time.time()
@@ -3438,7 +3515,7 @@ def run_growth_audit(purpose, prompt_file, output_file, model_override=None,
         part_prompt = _render_part_prompt(part_prompt_template, part)
         build_cmd = _build_audit_cmd(real_exe, part_path, reasoning_effort, config_model)
         try:
-            step = _run_one_audit_step(build_cmd, part_prompt, part_path, model_override,
+            step = _run_one_audit_step(build_cmd, part_prompt, part_path, run_model,
                                        config_model, child_env, part_sections,
                                        "part-%s" % part["name"])
         except OSError as exc:
@@ -3479,7 +3556,7 @@ def run_growth_audit(purpose, prompt_file, output_file, model_override=None,
     summary_prompt = _build_summary_prompt(prompt, parts_dir, partitions, since, until)
     build_cmd = _build_audit_cmd(real_exe, target, reasoning_effort, config_model)
     try:
-        summary_step = _run_one_audit_step(build_cmd, summary_prompt, target, model_override,
+        summary_step = _run_one_audit_step(build_cmd, summary_prompt, target, run_model,
                                            config_model, child_env, summary_sections,
                                            "summary")
     except OSError as exc:
@@ -3554,7 +3631,8 @@ def main():
     parser.add_argument("--output-file", default=None,
                         help="growth-audit: 監査結果の保存先（growth/outputs/ 配下のみ・必須）")
     parser.add_argument("--model", default=None,
-                        help="1回目に使うモデルを上書きする（検証用・既定は config.toml の値・D-0243）")
+                        help="1回目に使うモデルを上書きする（検証用・既定は config.toml の値。"
+                             "一覧に無ければ自動で選ぶ）")
     parser.add_argument("--mode", default=None, choices=["weekly", "monthly"],
                         help="growth-audit: 評価範囲。weekly は --since/--until と併用、"
                              "monthly は --month（省略時は前月）")
