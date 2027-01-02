@@ -805,9 +805,11 @@ def fetch_sent_posts(since, until):
 
 
 def fetch_gsc_by_page(since, until):
-    """gsc.search_analytics_by_page（since〜until・上位100ページ）。戻り値: ({slug: 行}, 問題 or None)"""
+    """gsc.search_analytics_by_page（since〜until・上位100ページ。#付きURLの行は記事の行へ畳む）。
+    戻り値: ({slug: 行}, 問題 or None)"""
     payload, problem = _run_metrics(["gsc", "--operation", "gsc.search_analytics_by_page",
-                                     "--since", since.isoformat(), "--until", until.isoformat(), "--limit", "100"])
+                                     "--since", since.isoformat(), "--until", until.isoformat(), "--limit", "100",
+                                     "--fold-fragments"])
     if problem:
         return {}, problem
     pages = {}

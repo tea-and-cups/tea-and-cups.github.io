@@ -163,6 +163,9 @@ import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gsc_fragments import fold_fragment_rows  # noqa: E402 - 同じフォルダの部品
+
 # --- 用途 → 方式のルーティング表（将来の用途追加はここへ1行足す） ---
 PURPOSE_METHOD = {
     "image-gen": "exec",
@@ -1917,7 +1920,7 @@ def _prepare_weekly_inputs(input_dir, since_date, until_date, pin_notes=None):
     for name, days, note in GSC_BY_PAGE_INPUTS:
         start = (until - timedelta(days=days - 1)).strftime("%Y-%m-%d")
         _payload, raw, _err = _run_metrics(["gsc", "--operation", "gsc.search_analytics_by_page", "--since", start,
-                                            "--until", until_date, "--limit", "100"])
+                                            "--until", until_date, "--limit", "100", "--fold-fragments"])
         p = input_dir / name
         p.write_text(raw or "{}", encoding="utf-8")
         add_file(display(name), p, "%s・%s〜%s" % (note, start, until_date))
@@ -2195,7 +2198,7 @@ def _build_reach_channels(year_month):
 def _gsc_by_page(start, end):
     """gsc.search_analytics_by_page（--limit 100）を呼び、(slug→行, 契約JSONそのまま, 問題 or None)。"""
     payload, raw, err = _run_metrics(["gsc", "--operation", "gsc.search_analytics_by_page", "--since", start,
-                                      "--until", end, "--limit", "100"])
+                                      "--until", end, "--limit", "100", "--fold-fragments"])
     problem = _payload_problem(payload, err)
     rows = {}
     if not problem:
@@ -2372,7 +2375,8 @@ def _build_query_gaps(gsc_period, page_impressions_total):
     lines = ["# 検索語と最上位のページ（gateway が自動生成・gsc.search_analytics_by_query_page %s〜%s）"
              % gsc_period, ""]
     payload, _raw, err = _run_metrics(["gsc", "--operation", "gsc.search_analytics_by_query_page",
-                                       "--since", gsc_period[0], "--until", gsc_period[1], "--limit", "100"])
+                                       "--since", gsc_period[0], "--until", gsc_period[1], "--limit", "100",
+                                       "--fold-fragments"])
     problem = _payload_problem(payload, err)
     if problem:
         lines.append("- 取得できなかった: %s" % problem)
@@ -2603,12 +2607,10 @@ def _pos_of(stats):
 
 def _agg_rows(rows, key_of):
     """GSC の行を key_of(行) ごとに合算する（順位は表示回数で加重）。
-    ページが #付きURL の行（検索結果内の見出しへのリンク）は、同じ検索結果の表示が記事の行と二重に数えられる
-    ため、表示と順位は数えず、クリックだけを足す。"""
+    #付きURL の行の扱いは fold_fragment_rows（表示と順位は数えず、クリックだけを足す）。"""
     result = {}
-    for rec in rows:
-        shown = 0 if "#" in (rec.get("page") or "") else rec.get("impressions") or 0
-        _add_stats(result.setdefault(key_of(rec), _stats()), shown, rec.get("clicks") or 0,
+    for rec in fold_fragment_rows(rows):
+        _add_stats(result.setdefault(key_of(rec), _stats()), rec.get("impressions") or 0, rec.get("clicks") or 0,
                    rec.get("position") or 0)
     return result
 

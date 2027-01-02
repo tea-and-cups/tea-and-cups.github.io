@@ -569,6 +569,62 @@ def search_mom_cases(tmp):
             setattr(gw, n, value)
 
 
+def fragment_cases():
+    """#付きURL の行がある場合の数え方（D-0373）。取得は差し替え、通信しない。"""
+    gm = _load("growth-metrics.py")
+    base = "https://kohaku-jikan.com/posts/a/"
+
+    def row(page, i, c, pos, query=None):
+        rec = {"page": page, "impressions": i, "clicks": c, "position": pos, "ctr": c / i}
+        return dict(rec, query=query) if query else rec
+
+    series = [row(base, 100, 3, 6.0, "q"), row(base + "#h1", 40, 1, 2.0, "q"), row(base + "#h2", 10, 0, 1.0, "q"),
+              row(base + "#h1", 5, 2, 3.0, "only-fragment"), {"date": "2026-11-01", "impressions": 7, "clicks": 1}]
+    original = json.dumps(series)
+    folded = gw.fold_fragment_rows(series)
+    by_key = {(r.get("query"), r.get("page")): r for r in folded}
+    got = by_key[("q", base)]
+    check("畳み込み: 表示と順位は#の行を数えず、クリックだけを足し、ctrを出し直す",
+          (got["impressions"], got["clicks"], got["position"], got["ctr"]) == (100, 4, 6.0, 0.04), str(got))
+    got = by_key[("only-fragment", base)]
+    check("畳み込み: 記事の行が無い組は表示0・クリックだけを持ち末尾に置く",
+          (got["impressions"], got["clicks"], got["position"]) == (0, 2, None) and folded[-1] is got, str(folded))
+    check("畳み込み: ページの無い行はそのまま・入力は書き換えない・2回かけても同じ",
+          by_key[(None, None)] == series[-1] and json.dumps(series) == original
+          and gw.fold_fragment_rows(folded) == folded, str(folded))
+
+    api = [dict(keys=[base], impressions=10, clicks=1, ctr=0.1, position=5.0),
+           dict(keys=[base + "#h"], impressions=30, clicks=1, ctr=0.03, position=1.0)]
+    got = gm._fold_gsc_rows(api, ["page"])
+    check("broker: API の行（keys）のまま畳み、#の行の表示が記事の行より多くても記事の値を保つ",
+          got == [dict(keys=[base], impressions=10, clicks=2, ctr=0.2, position=5.0)], str(got))
+    check("broker: --fold-fragments はページ別と検索語×ページ別だけが受け付ける",
+          [op for op, spec in gm.ALLOWED_OPERATIONS.items() if "fold_fragments" in spec["accepts"]]
+          == ["gsc.search_analytics_by_page", "gsc.search_analytics_by_query_page"])
+
+    exp = _load("experiments.py")  # 前のテストが ex.fetch_gsc_by_page を差し替えたままなので読み直す
+    saved = gw._run_metrics
+    calls = []
+
+    def ex_metrics(args):
+        calls.append(args)
+        return dict(data=dict(series=[])), None
+
+    def gw_metrics(args):
+        calls.append(args)
+        return dict(status="ok", data=dict(series=[])), "", None
+
+    try:
+        exp._run_metrics, gw._run_metrics = ex_metrics, gw_metrics
+        exp.fetch_gsc_by_page(dt.date(2026, 11, 1), dt.date(2026, 11, 28))
+        gw._gsc_by_page("2026-11-01", "2026-11-28")
+        gw._build_query_gaps(("2026-11-01", "2026-11-28"), 0)
+    finally:
+        gw._run_metrics = saved
+    check("実験の測定・監査の入力は --fold-fragments を付けて取る",
+          len(calls) == 3 and all("--fold-fragments" in c for c in calls), str(calls))
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1066,6 +1122,7 @@ def main():
         correct_cases(tmp)
         gateway_cases(tmp)
         search_mom_cases(tmp)
+        fragment_cases()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

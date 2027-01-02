@@ -44,6 +44,8 @@ Codex からシェル実行される前提で、標準出力に契約JSONを1個
   --start-row N は順位付けした行の先頭 N 行を飛ばす（ga4.source_landing・gsc.search_analytics_by_query／
   _by_page／_by_query_page）。--limit の上限100を超える行を、100行ずつ取り切るために使う。
   --data-state final は gsc.search_analytics だけで、確定した日の行だけを返す（既定は all）。
+  --fold-fragments は gsc.search_analytics_by_page／_by_query_page だけで、#付きURLの行を記事の行へ
+  畳んでから順位付けする（表示と順位は # の行を数えず、クリックだけを足す。gsc_fragments.py・D-0373）。
 
 終了コード: 0=正常（status ok）/ 1=エラー（status error・許可外・範囲外・secretガード作動）
 """
@@ -870,6 +872,20 @@ def _gsc_impressions_sort_key(row: dict) -> float:
         return -1.0
 
 
+def _fold_gsc_rows(rows: list, dimensions: list[str]) -> list:
+    """API の行（keys の並び＝dimensions）を gsc_fragments.fold_fragment_rows で畳み、同じ形で返す。"""
+    from gsc_fragments import fold_fragment_rows
+
+    records = []
+    for row in rows:
+        rec = {name: row.get(name) for name in GSC_INT_METRICS + GSC_FLOAT_METRICS}
+        rec.update(zip(dimensions, row.get("keys") or []))
+        records.append(rec)
+    return [dict({name: rec.get(name) for name in GSC_INT_METRICS + GSC_FLOAT_METRICS},
+                 keys=[rec.get(name) for name in dimensions])
+            for rec in fold_fragment_rows(records)]
+
+
 def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str]) -> dict:
     from urllib.parse import quote
 
@@ -936,6 +952,9 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
 
     fetched_at = iso_now()
     all_rows = response.get("rows") or []
+    fetched_count = len(all_rows)
+    if params.get("fold_fragments"):
+        all_rows = _fold_gsc_rows(all_rows, dimensions)
     # searchanalytics.query は query/page 次元にサーバー側 orderBy を持たないため、
     # ここで impressions 降順に並べ替えてから --limit 件へ切り詰める。
     sorted_rows = sorted(all_rows, key=_gsc_impressions_sort_key, reverse=True)
@@ -984,7 +1003,7 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
             "limit=%d are not included"
             % (len(all_rows), len(all_rows) - start_row - limit, dimension, limit)
         )
-    if len(all_rows) >= GSC_DIMENSION_FETCH_ROW_LIMIT:
+    if fetched_count >= GSC_DIMENSION_FETCH_ROW_LIMIT:
         warnings.append(
             "the underlying fetch reached its own %d-row cap; the true top-%d by impressions "
             "cannot be guaranteed if more than %d %s values exist"
@@ -1004,7 +1023,7 @@ def _run_gsc_dimension_report(params: dict, operation: str, dimensions: list[str
     payload["data"]["snapshot"] = {}
     payload["data"]["totals"] = _series_totals(
         series, GSC_INT_METRICS,
-        len(all_rows) > limit or len(all_rows) >= GSC_DIMENSION_FETCH_ROW_LIMIT,
+        len(all_rows) > limit or fetched_count >= GSC_DIMENSION_FETCH_ROW_LIMIT,
         "sum of the returned %s rows (queries Google withholds for privacy are not in the API rows)"
         % dimension)
     return payload
@@ -1613,7 +1632,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by page over a trailing window (period "
             "total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row", "fold_fragments"]),
         "handler": run_gsc_search_analytics_by_page,
     },
     "gsc.search_analytics_by_query_page": {
@@ -1622,7 +1641,7 @@ ALLOWED_OPERATIONS = {
             "GSC clicks / impressions / ctr / position by (query, page) pair over a trailing "
             "window (period total, not daily), top-N by impressions"
         ),
-        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row"]),
+        "accepts": frozenset(["lookback_days", "limit", "since_until", "start_row", "fold_fragments"]),
         "handler": run_gsc_search_analytics_by_query_page,
     },
     "buffer.account": {
@@ -1690,6 +1709,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="integer 0..100000; skip this many ranked rows (paging past --limit)")
     parser.add_argument("--data-state", type=str, default=None, choices=["all", "final"],
                         help="gsc.search_analytics only; final = finalized days only (default all)")
+    parser.add_argument("--fold-fragments", action="store_true",
+                        help="gsc by_page / by_query_page only; fold '#' URL rows into the page row before ranking")
     return parser
 
 
@@ -1783,6 +1804,11 @@ def main() -> None:
                 params["data_state"] = args.data_state
             else:
                 warnings.append("--data-state is ignored by operation '%s'" % operation)
+        if args.fold_fragments:
+            if "fold_fragments" in accepts:
+                params["fold_fragments"] = True
+            else:
+                warnings.append("--fold-fragments is ignored by operation '%s'" % operation)
 
         if "lookback_days" in accepts and "lookback_days" not in params:
             params["lookback_days"] = DEFAULT_LOOKBACK_DAYS
