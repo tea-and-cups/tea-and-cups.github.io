@@ -2,7 +2,7 @@
 title: 鍋で作るホットのロイヤルミルクティー｜基本の割合と失敗しないコツ
 slug: nabe-hot-royal-milktea-warihai-kotsu
 date: 2026-09-02
-updated: 2026-11-01
+updated: 2027-01-02
 description: 小鍋で作るホットのロイヤルミルクティーの基本レシピを、茶葉・水・牛乳の割合と手順つきで解説。エグくなる、薄くなる、膜が張るといった失敗の原因と対策、向いている茶葉の選び方までまとめました。
 tags: [紅茶, ミルクティー, ロイヤルミルクティー, いれ方]
 hero: /images/nabe-hot-royal-milktea-warihai-kotsu/hero.webp
@@ -33,7 +33,7 @@ category: how-to
 | 茶葉（アッサムCTCなど） | 7g | ティースプーン山盛り3杯 |
 | 水 | 150ml | 茶葉がしっかり浸る量 |
 | 牛乳 | 250ml | 水の1.5〜2倍 |
-| 砂糖など甘み | 好みで小さじ2〜4 | 煮出しの途中で加える |
+| 砂糖など甘み | 好みで小さじ2〜4 | 火を止めた直後に加える |
 
 ポイントは、**水より牛乳を多くする**ことです。水と牛乳を同量にすると紅茶寄りの軽い味に、牛乳を水の2倍にするとミルク寄りのまろやかな味に振れます。迷ったら「水150ml・牛乳250ml」から始めて、次回に好みへ寄せていくのが早道です。
 
@@ -81,15 +81,13 @@ category: how-to
 
 製法は、茶葉を潰し・裂き・丸めた粒状の**CTC**を選びます。短時間で濃く出るため煮出し時間が短くて済み、その分エグみも出にくくなります。
 
-下はインド・アッサムのハティマラ茶園でとれた夏摘み（セカンドフラッシュ）のCTCです。粒がそろっていて出方が安定しているので、割合と時間を決めて繰り返し作るこの飲み方と合わせやすい茶葉です。100g前後の袋なら、2杯分を週に数回作って1〜2か月ほど楽しめます。
+下はインド産の有機アッサム茶葉を使った、サンタローサのCTCです。割合と時間を決めて繰り返し作るこの飲み方に使いやすい、粒状の茶葉です。100g前後の袋なら、2杯分を週に数回作って1〜2か月ほど楽しめます。
 
-[![シルバーポット アッサムCTC セカンドフラッシュ ハティマラ茶園](/images/nabe-hot-royal-milktea-warihai-kotsu/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
-
-★4.73（746件） [アッサムCTC（ハティマラ茶園・シルバーポット）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fhatimara2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.63（1003件） [アッサムCTC（サンタローサ）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d6ad.80b48201.5824d6ae.97ea73a9/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsantarosa%2Fsr_assam%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ### 目盛付きの小鍋があると割合が決めやすい
 
-この飲み方は割合がすべてなので、**内側に目盛のあるミルクパン**があると計量カップを出さずに作れます。14cm・容量0.8Lほどのものなら、2杯分（水と牛乳で合わせて400ml前後）を煮出しても吹きこぼれまでに余裕があり、注ぎ口がついていればカップへ移すときもこぼれにくくなります。ホーロー製はにおいや色がつきにくく、紅茶とミルクを繰り返し煮る用途に合います。取っ手も本体と同じホーローで加熱中は熱くなるので、鍋つかみを用意しておくと安心です。
+この飲み方は割合がすべてなので、**内側に目盛のあるミルクパン**があると計量カップを出さずに作れます。14cm・容量0.8Lほどのものなら、2杯分（水と牛乳で合わせて400ml前後）を煮出しても吹きこぼれまでに余裕があり、注ぎ口がついていればカップへ移すときもこぼれにくくなります。ホーロー製はにおいや色がつきにくく、紅茶とミルクを繰り返し煮る用途に合います。取っ手も本体と同じホーローです。鍋の持ち手は高温になることがあり、神奈川県が鍋つかみを調べた商品テストでは、土鍋の持ち手が沸騰の10分後に150℃以上になりました。鍋つかみは、加熱中の調理器具には使わず、持ち手を掴んで熱さを感じたらすぐに鍋を置くよう呼びかけられています（出典: [神奈川県 鍋つかみの商品テスト](https://www.pref.kanagawa.jp/docs/r7b/cnt/f370222/nabetsukami2024.html)）。
 
 [![富士ホーロー 目盛付きミルクパン 14cm](/images/nabe-hot-royal-milktea-warihai-kotsu/products/3.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824e78e.19fed044.5824e78f.62ca1b70/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fcooking-clocca%2F10000175%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
@@ -103,7 +101,7 @@ category: how-to
 
 [![シルバーポット キャラメルチャイ 茶葉](/images/nabe-hot-royal-milktea-warihai-kotsu/products/2.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fcaramelchai2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★4.65（1722件） [キャラメルチャイの茶葉（シルバーポット）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fcaramelchai2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.65（1724件） [キャラメルチャイの茶葉（シルバーポット）はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fcaramelchai2006%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 ## 味を微調整する2つの選択
 
@@ -118,7 +116,7 @@ category: how-to
 ## よくある質問
 
 **Q. 電子レンジでも作れますか？**
-作れます。耐熱マグに茶葉7gと水150mlを入れて600Wで1分半ほど加熱し、牛乳250mlを加えてさらに1分半ほど温め、濾します。牛乳は吹きこぼれやすいので、容器は大きめにし、加熱を短く区切って様子を見てください。
+作れます。大きめの耐熱容器に茶葉7gと水150mlを入れて600Wで1分半ほど加熱し、牛乳250mlを加えてさらに1分半ほど温め、濾します。加熱時間は目安です。牛乳があふれないよう、様子を見ながら温めてください。国民生活センターは、飲み物を加熱しすぎると突然噴き出すことがあるとして、加熱のしすぎに注意するよう呼びかけています（出典: [国民生活センター 電子レンジによる事故を防止！](https://www.kokusen.go.jp/news/data/n-20260325_1.html)）。
 
 **Q. ティーバッグでも作れますか？**
 作れます。CTCのティーバッグなら、マグ2杯分で2〜3袋が目安です。小鍋に水とティーバッグを入れて同じ手順で煮出し、牛乳を加えます。バッグは長く入れっぱなしにせず、牛乳を加える前に一度引き上げると渋くなりません。
