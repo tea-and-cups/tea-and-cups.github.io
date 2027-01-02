@@ -2,7 +2,7 @@
 title: 紅茶の二煎目は飲める？茶葉別の目安と味の変化
 slug: koucha-nisenme-degarashi-tanoshimikata
 date: 2026-09-03
-updated: 2026-12-06
+updated: 2027-01-02
 description: 紅茶の二煎目は、ホールリーフ（大きな茶葉）なら飲めて味は軽め、細かい茶葉やティーバッグは薄くなりがちです。味の変化、淹れるコツ、二煎目に向く茶葉の選び方も整理しました。
 tags: [紅茶, リーフティー, 淹れ方]
 hero: /images/koucha-nisenme-degarashi-tanoshimikata/hero.webp
@@ -47,17 +47,17 @@ category: how-to
 
 | 茶葉 | 産地・摘む季節 | 二煎目の楽しみ方 |
 |---|---|---|
-| [ニルギリ カイルベッタ茶園](#1-ニルギリ-カイルベッタ茶園sftgfop1) | 南インド・冬摘み | クセが少なく、一煎目との違いを確かめやすい |
+| [ニルギリ パークサイド茶園](#1-ニルギリ-パークサイド茶園fop) | 南インド・2026年のクオリティーシーズン | クセが少なく、一煎目との違いを確かめやすい |
 | [ダージリン ブルーミングバレー](#2-ダージリン-ハウスブレンド-ブルーミングバレー) | 北インド・夏摘み主体のブレンド | 一煎目で香りを味わい、二煎目は軽めに |
 | [ダージリン シンブリ茶園 ファーストフラッシュ](#3-ダージリン-ファーストフラッシュ-シンブリ茶園) | 北インド・春摘みの単一茶園 | 一煎目・二煎目で香りの出方が変わるのを追える |
 
-### 1. ニルギリ カイルベッタ茶園（SFTGFOP1）
+### 1. ニルギリ パークサイド茶園（FOP）
 
-南インド・ニルギリ高地の単一茶園から、冬摘みの茶葉をリーフの形を残して仕上げたホールリーフです。ニルギリは渋みが穏やかで香りが明るい産地とされ、ストレートでも飲みやすいのが特徴です。茶葉が大きいホールリーフは、一般に一煎目で開ききらないことがあり、二煎目まで試しやすいとされます。
+南インド・ニルギリのパークサイド茶園の茶葉で、商品ページでは2026年のクオリティーシーズン（品質が高くなるとされる時期）のもの、等級はFOP SUPREMEとされています。リーフの形を残した等級です。ニルギリは渋みが穏やかで香りが明るい産地とされ、ストレートでも飲みやすいのが特徴です。茶葉が大きいホールリーフは、一般に一煎目で開ききらないことがあり、二煎目まで試しやすいとされます。
 
-[![ニルギリ カイルベッタ茶園 SFTGFOP1 リーフティー](/images/koucha-nisenme-degarashi-tanoshimikata/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fkaribetta%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+[![ニルギリ パークサイド茶園 FOP リーフティー](/images/koucha-nisenme-degarashi-tanoshimikata/products/1.webp)](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fparkside%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
-★5.00（19件） [ニルギリ カイルベッタ茶園はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fkaribetta%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
+★4.33（3件） [ニルギリ パークサイド茶園はこちら（楽天市場）](https://hb.afl.rakuten.co.jp/ichiba/5824d670.57eb77b3.5824d671.e3a6cb31/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilverpot%2Fparkside%2F&link_type=picttext&ut=eyJwYWdlIjoiaXRlbSIsInR5cGUiOiJwaWN0dGV4dCIsInNpemUiOiI0MDB4NDAwIiwibmFtIjoxLCJuYW1wIjoicmlnaHQiLCJjb20iOjEsImNvbXAiOiJkb3duIiwicHJpY2UiOjEsImJvciI6MSwiY29sIjoxLCJiYnRuIjoxLCJwcm9kIjowLCJhbXAiOmZhbHNlfQ%3D%3D)
 
 レビュー件数はまだ多くありませんが、手堅い選択肢です。クセが少ないので、二煎目の味の違いを確かめる練習にも向きます。
 
