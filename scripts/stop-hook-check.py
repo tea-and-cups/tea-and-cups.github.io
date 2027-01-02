@@ -109,6 +109,19 @@ stop_hook_active が true のときは止めない（無限ループを避ける
 ほかの検知（未commit・同期・教訓・status.md の記事本数など）は同じ。判定できないときは従来どおり動く。
 ウイスキーのレポート（reports/whisky-YYYY-MM-DD.md）は (b) の名前の形に当たらないため数えない。
 
+■ 記事なしで終わる紅茶の日次による継続の強制（D-0369）
+次のすべてを満たすときだけ、既存のreason統合へ合流させて終了を1回止める。
+  (1) 紅茶の予約実行（daily-routine）のセッションで、今日（日本時間）に始まった
+      （ウイスキーの予約実行・手動・窓口の指示文のセッションは対象外）
+  (2) site の git log に、今日（日本時間）のコミットで src/content/posts/ に紅茶の記事を足したものが無い。
+      今日の題材が改修の行（rotate-today-tasks.py の MONTHLY_NEXT が [改修]・[改修+画像]・[CTR改修]）の
+      ときは、その行に slug がある紅茶の記事を変更したコミットでもよい（strategy.md「日次ノルマ」の
+      「改修は新規の枠と置き換え」）
+  (3) 今日の日次レポートに、行頭が ARTICLE_SKIP の見送り行が ARTICLE_SKIP_MIN 件以上の題材ぶん無い。
+      行の形は ARTICLE_SKIP slug=<slug> url=<URL> <理由>。題材ごとに、data/webfetch-log.md の
+      今日の行にある URL が1つ以上要る
+git が使えないときは止めない。止めるのは1回だけで、2回目の終了は通す（stop_hook_active）。
+
 ■ 所要時間の記録（D-0136）
 4つの子プロセス（governance判定・トークン集計・索引生成・Googleドライブ同期）それぞれの
 所要秒数と結果を data/stop-hook-timing.tsv へ1セッション1行で追記する。目的は
@@ -135,7 +148,7 @@ data/stop-hook-timing.tsv の列構成（D-0136）は一切変更しない。
 
 ■ block()の呼び出し規律（D-0082／D-0142で同期失敗を4項目目として追加）
 ガバナンス警告・トークン未出力・未commit検知・同期失敗・教訓リスト未記録（D-0163）・
-先行ピンの未完了（D-0275）が同時に成立しても、block()の
+先行ピンの未完了（D-0275）・記事なし（D-0369）が同時に成立しても、block()の
 呼び出しは1回のみ・出力されるJSONも1つのみとし、reasonに全項目をまとめて含める。
 継続強制の回数制御は既存の stop_hook_active 方式（1回だけ強制・2回目以降は無条件で
 終了を許可）をそのまま使い、新しい制御方式は作らない。
@@ -182,6 +195,13 @@ ADVANCE_PIN_RULE_SECTION = "rules/image-generation-flow.md 1-4節"
 TEA_ONLY_WARNINGS = ("docs/tasks.md", "docs/ideas.md", "product-links")
 # 判定に使う「今日」（YYYY-MM-DD）。None のときは日本時間の今日。検証で差し替える。
 ADVANCE_PIN_TODAY = None
+
+# 記事なしで終わる紅茶の日次による継続の強制（D-0369）。「今日」は ADVANCE_PIN_TODAY と共通。
+ARTICLE_SKIP_MARKER = "ARTICLE_SKIP"
+ARTICLE_SKIP_MIN = 3  # 見送るまでに試す題材の数
+WEBFETCH_LOG = os.path.join(PROJECT_ROOT, "data", "webfetch-log.md")
+WEBFETCH_LOG_ENTRY_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) \| (\S+) \| ")
+REVISE_NEXT_RE = re.compile(r"^MONTHLY_NEXT: - \[ \] (?:\[M-\d+\] )?\[(?:改修|改修\+画像|CTR改修)\]")
 
 SUMMARY_HEADING = "【オーナーが今やること】"
 TOKEN_OUTPUT_MARKER = "このセッションの使用トークン数"
@@ -508,6 +528,15 @@ def advance_pin_today():
     return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 9 * 3600))
 
 
+def _load_rotate():
+    """rotate-today-tasks.py を読み込む（起動はせず関数だけ使う）。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rotate_today_tasks", TASKS_ROTATE_MODULE)
+    rotate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rotate)
+    return rotate
+
+
 def _tasks_show_daily_done(tasks_path, date_text):
     """(a) docs/tasks.md「## 今日」節の date マーカーが date_text で、その節に DAILY_TASK_TAGS の
     いずれかを含む完了行（- [x]）がある。読めない・節が無い場合は False。
@@ -515,10 +544,7 @@ def _tasks_show_daily_done(tasks_path, date_text):
     if not os.path.isfile(tasks_path):
         return False
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("rotate_today_tasks", TASKS_ROTATE_MODULE)
-        rotate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(rotate)
+        rotate = _load_rotate()
         lines = rotate.read_text(tasks_path).split("\n")
         for start, end in rotate.find_today_sections(lines):
             marker = rotate.DATE_MARKER_RE.match(lines[start + 1]) if start + 1 < end else None
@@ -544,10 +570,9 @@ def _report_exists_on(reports_dir, date_text):
     return any(pattern.match(name) for name in names)
 
 
-def _post_commit_on(site_root, date_text):
-    """(c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ の紅茶の記事を変更したものがある。
-    紅茶以外の飲みものの記事だけを変更したコミットは数えない（D-0364。飲みものが分からない記事は紅茶とみなす）。
-    git が使えない・失敗した場合は False。
+def _post_commits_on(site_root, date_text, *options):
+    """date_text（日本時間）のコミットが変更した src/content/posts/ のファイルを、コミットごとのリストで返す。
+    options は git log へ足す引数。git が使えない・失敗した場合は None。
     """
     try:
         day = datetime.date.fromisoformat(date_text)
@@ -556,17 +581,25 @@ def _post_commit_on(site_root, date_text):
             ["git", "-C", site_root, "log",
              "--since=%s 00:00:00 +0900" % day.isoformat(),
              "--until=%s 00:00:00 +0900" % next_day.isoformat(),
+             *options,
              "--format=commit %H", "--name-only", "--", "src/content/posts/"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
         )
     except Exception as exc:
-        print("警告: 日次の実施判定（git log）に失敗しました: %s" % exc, file=sys.stderr)
-        return False
+        print("警告: 記事のコミットの確認（git log）に失敗しました: %s" % exc, file=sys.stderr)
+        return None
     if result.returncode != 0:
-        return False
-    commits = [block.split("\n")[1:] for block in ("\n" + result.stdout).split("\ncommit ")[1:]]
-    for lines in commits:
-        paths = [line.strip() for line in lines if line.strip()]
+        return None
+    return [[line.strip() for line in block.split("\n")[1:] if line.strip()]
+            for block in ("\n" + result.stdout).split("\ncommit ")[1:]]
+
+
+def _post_commit_on(site_root, date_text):
+    """(c) site の git log に、date_text（日本時間）のコミットで src/content/posts/ の紅茶の記事を変更したものがある。
+    紅茶以外の飲みものの記事だけを変更したコミットは数えない（D-0364。飲みものが分からない記事は紅茶とみなす）。
+    git が使えない・失敗した場合は False。
+    """
+    for paths in _post_commits_on(site_root, date_text) or []:
         # ファイル名の出ないコミット（取り込み）は、従来どおり数える
         if not paths or any(_is_tea_post(site_root, path) for path in paths):
             return True
@@ -602,20 +635,25 @@ def daily_done_on(tasks_path, date_text, reports_dir=None, site_root=None):
 ADVANCE_PIN_CARRYOVER_MARKER = "ADVANCE_PIN_CARRYOVER"
 
 
+def _daily_report_lines(reports_dir, date_text):
+    """date_text の日次レポート（YYYY-MM-DD.md・YYYY-MM-DD-N.md）の全行。読めなければ空。"""
+    pattern = re.compile(r"^%s(?:-\d+)?\.md$" % re.escape(date_text))
+    lines = []
+    try:
+        for name in sorted(n for n in os.listdir(reports_dir) if pattern.match(n)):
+            with open(os.path.join(reports_dir, name), encoding="utf-8", errors="replace") as f:
+                lines.extend(f.read().splitlines())
+    except OSError:
+        return []
+    return lines
+
+
 def _carryover_reported_on(reports_dir, date_text):
     """今日の日次レポートに、先行ピンの画像が作り直し上限に達して翌日へ持ち越した旨の行
     （行頭が ADVANCE_PIN_CARRYOVER）がある。あれば終了を止めない（rules/image-generation-flow.md 1-4節）。
     """
-    pattern = re.compile(r"^%s(?:-\d+)?\.md$" % re.escape(date_text))
-    try:
-        names = [n for n in os.listdir(reports_dir) if pattern.match(n)]
-        for name in names:
-            with open(os.path.join(reports_dir, name), encoding="utf-8", errors="replace") as f:
-                if any(line.startswith(ADVANCE_PIN_CARRYOVER_MARKER) for line in f):
-                    return True
-    except OSError:
-        return False
-    return False
+    return any(line.startswith(ADVANCE_PIN_CARRYOVER_MARKER)
+               for line in _daily_report_lines(reports_dir, date_text))
 
 
 def advance_pin_open_line(child_env):
@@ -665,6 +703,111 @@ def build_advance_pin_reason(open_line):
         "当日のreports/へ追記してください。候補が無い日の免除は、同スクリプトが "
         "ADVANCE_PIN_NONE を出した場合だけです（AIの判断で見送らない）。"
         % ADVANCE_PIN_RULE_SECTION
+    )
+
+
+def is_tea_scheduled_run(payload, date_text):
+    """紅茶の予約実行（daily-routine）で、date_text に始まったセッションか。判定できなければ False。
+    別の日に始まった日次の会話を後から続ける場合は対象外にする（開始時刻が読めないときは対象）。
+    """
+    if whisky_routine is None:
+        return False
+    if whisky_routine.session_task_name(payload) != whisky_routine.DAILY_TASK_NAME:
+        return False
+    path = payload.get("transcript_path")
+    stamp = whisky_routine.transcript_task(path)[1] if path else None
+    if not stamp:
+        return True
+    try:
+        started = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return started.astimezone(whisky_routine.JST).date().isoformat() == date_text
+
+
+def _revise_next_row(tasks_path):
+    """今月節から次に選ぶ行（MONTHLY_NEXT）が改修の行ならその行を、違えば None を返す。"""
+    try:
+        rotate = _load_rotate()
+        line = rotate.monthly_next_line(rotate.read_text(tasks_path).split("\n"))
+    except Exception as exc:
+        print("警告: 今日の題材の行（docs/tasks.md）の確認に失敗しました: %s" % exc, file=sys.stderr)
+        return None
+    return line if REVISE_NEXT_RE.match(line) else None
+
+
+def tea_article_done(site_root, date_text, tasks_path):
+    """date_text の紅茶の記事がコミット済みか。新規記事を足したコミットがあるか、今日の題材が改修の行で
+    その行に slug がある紅茶の記事を変更したコミットがあれば True。git が使えないときも True（止めない）。
+    """
+    added = _post_commits_on(site_root, date_text, "--diff-filter=A")
+    if added is None:
+        return True
+    if any(_is_tea_post(site_root, path) for paths in added for path in paths):
+        return True
+    row = _revise_next_row(tasks_path)
+    if not row:
+        return False
+    for paths in _post_commits_on(site_root, date_text) or []:
+        for path in paths:
+            slug = os.path.splitext(os.path.basename(path))[0]
+            if (re.search(r"(?<![a-z0-9-])%s(?![a-z0-9-])" % re.escape(slug), row)
+                    and _is_tea_post(site_root, path)):
+                return True
+    return False
+
+
+def article_skips_ok(reports_dir, log_path, date_text):
+    """date_text の日次レポートの見送り行（行頭が ARTICLE_SKIP）が ARTICLE_SKIP_MIN 件以上の題材ぶんあり、
+    どの題材にも、data/webfetch-log.md の date_text の行にある URL が1つ以上書かれているか。
+    """
+    fetched = set()
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                entry = WEBFETCH_LOG_ENTRY_RE.match(line)
+                if entry and entry.group(1) == date_text:
+                    fetched.add(entry.group(2))
+    except OSError:
+        return False
+    slugs = set()
+    for line in _daily_report_lines(reports_dir, date_text):
+        if not line.startswith(ARTICLE_SKIP_MARKER + " "):
+            continue
+        slug = re.search(r" slug=([a-z0-9-]+)(?= |$)", line)
+        if slug and any(url in fetched for url in re.findall(r" url=(\S+)", line)):
+            slugs.add(slug.group(1))
+    return len(slugs) >= ARTICLE_SKIP_MIN
+
+
+def article_missing_on(payload, date_text):
+    """紅茶の予約実行が、記事なし・見送り行なしで終わろうとしているか（D-0369）。
+    検査自体の失敗でフックを落とさないため、例外は stderr へ出して False にする。
+    """
+    try:
+        return (is_tea_scheduled_run(payload, date_text)
+                and not tea_article_done(SITE_ROOT, date_text, TASKS_MD)
+                and not article_skips_ok(REPORTS_DIR, WEBFETCH_LOG, date_text))
+    except Exception as exc:
+        print("警告: 記事の有無の確認に失敗しました: %s" % exc, file=sys.stderr)
+        return False
+
+
+def build_article_reason(date_text):
+    """記事なしで終わろうとしていることをreason文字列へ組み立てる（D-0369）。"""
+    return (
+        NO_RESUMMARY_PREFIX
+        + "【警告】紅茶の予約実行ですが、今日（%s）の紅茶の新規記事の公開コミットがありません"
+        "（今日の題材が改修の行なら、その改修の公開でも通ります）。\n"
+        "取るべき行動:\n"
+        "1. 取れた出典の範囲に題材を絞って書き、公開まで終える（公開できた日は、出典1〜2本で範囲を絞っている）。"
+        "出典の基準は緩めない\n"
+        "2. 絞れなければ次の題材へ進む（今月節の次の行、無ければ docs/ideas.md）。合計%d件まで試す\n"
+        "3. %d件とも書けなければ、当日の reports/ に次の形の見送り行を、1題材1行・行頭から%d行書いて終える"
+        "（url はその日に WebFetch で読んだもの）\n"
+        "%s slug=<題材のslug> url=<読んだURL> <理由を1行>\n"
+        "審査などの返事待ちで止まった場合は、待って公開まで進める。"
+        % (date_text, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MIN, ARTICLE_SKIP_MARKER)
     )
 
 
@@ -791,6 +934,11 @@ def main():
         "lesson", [sys.executable, RECORD_LESSON_SCRIPT, "check"], 15, env=child_env
     )
     reason_parts.append(build_lesson_reason(lesson_result, lesson_exc))
+
+    # 記事なしで終わる紅茶の予約実行（D-0369）。予約実行かの判定で対象外のセッションを外す。
+    today = advance_pin_today()
+    if article_missing_on(payload, today):
+        reason_parts.append(build_article_reason(today))
 
     # 先行ピンの未完了（D-0275）。日次を実施した日だけ子プロセスを起動する。
     # ウイスキーの予約実行には求めない（D-0364）。

@@ -761,6 +761,144 @@ def run_daily_signal_cases(module):
     return results
 
 
+def run_article_guard_cases(module):
+    """D-0369: 紅茶の予約実行が記事なしで終わろうとしたら1回止める。
+
+    会話記録・site の git・reports/・webfetch-log.md・tasks.md・日付をすべて一時ディレクトリの偽物に
+    差し替える。戻り値は (説明, 成否, 補足) のリスト。
+    """
+    results = []
+    workdir = tempfile.mkdtemp(prefix="stophook_test_article_")
+    saved_host = os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID", None)
+    try:
+        def write(relpath, text):
+            path = os.path.join(workdir, relpath)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            return path
+
+        dummy_ok = os.path.join(workdir, "dummy_ok.py")
+        _write_dummy_script(dummy_ok, 0)
+        pin_done = os.path.join(workdir, "dummy_pin_done.py")
+        _write_dummy_script(pin_done, 0, "ADVANCE_PIN_DONE pin=1")
+        pin_next = os.path.join(workdir, "dummy_pin_next.py")
+        _write_dummy_script(pin_next, 0, "ADVANCE_PIN_NEXT slug=dummy-pin-slug peak=06-30 残り29日")
+
+        repo = os.path.join(workdir, "repo")
+        os.makedirs(repo)
+        subprocess.run(["git", "init", "-q", repo], capture_output=True, timeout=15)
+
+        def commit(relpath, text, when):
+            write(os.path.join("repo", relpath), text)
+            env = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+            subprocess.run(["git", "-C", repo, "add", "-A"], capture_output=True, timeout=15)
+            subprocess.run(["git", "-C", repo, "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+                            "commit", "-q", "-m", "x"], capture_output=True, timeout=15, env=env)
+
+        tea = "---\ntitle: t\n---\n%s\n"
+        commit("src/pages/x.astro", "x", "2031-05-31 05:00:00 +0900")
+        commit("src/content/posts/tea-a.md", tea % 1, "2031-06-02 05:00:00 +0900")
+        commit("src/content/posts/whisky-a.md", "---\ntitle: w\ndrink: whisky\n---\n1\n", "2031-06-03 07:00:00 +0900")
+        commit("src/content/posts/tea-a.md", tea % 2, "2031-06-04 05:00:00 +0900")
+
+        def session(name, first_text, date_text):
+            entry = dict(type="user", message=dict(content=first_text), timestamp="%sT05:00:00+09:00" % date_text)
+            return write("%s.jsonl" % name, json.dumps(entry, ensure_ascii=False) + "\n")
+
+        daily_tag = '<scheduled-task name="daily-routine" file="x">\n今日の記事書いてください\n</scheduled-task>'
+
+        def month_tasks(name, row):
+            return write(name, "# tasks.md\n\n## 今日\n<!-- date: 2031-06-01 -->\n\n## 今月\n"
+                               "<!-- month: 2031-06 -->\n%s\n\n## バックログ\n" % row)
+
+        new_row = month_tasks("tasks_new.md", "- [ ] [M-1] [新規記事執筆] 題材（new-slug・tea-leaves）")
+        revise_row = month_tasks("tasks_revise.md", "- [ ] [M-1] [改修] 本文の見直し（tea-a・how-to）")
+        other_revise_row = month_tasks("tasks_other.md", "- [ ] [M-1] [改修] 本文の見直し（tea-a-long・how-to）")
+
+        def run(date_text, transcript, active=False, reports=(), log_lines=(), tasks=new_row, pin=pin_done):
+            reports_dir = tempfile.mkdtemp(dir=workdir)
+            if reports:
+                with open(os.path.join(reports_dir, "%s.md" % date_text), "w", encoding="utf-8") as f:
+                    f.write("\n".join(reports) + "\n")
+            log_path = os.path.join(reports_dir, "webfetch-log.txt")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(log_lines) + "\n")
+            overrides = dict(
+                GOVERNANCE_SCRIPT=dummy_ok, TOKEN_USAGE_SCRIPT=dummy_ok, GDRIVE_SYNC_SCRIPT=dummy_ok,
+                SCRIPT_INDEX_SCRIPT=dummy_ok, RECORD_LESSON_SCRIPT=dummy_ok, SITE_ROOT=repo, TASKS_MD=tasks,
+                REPORTS_DIR=reports_dir, WEBFETCH_LOG=log_path, ADVANCE_PIN_SCRIPT=pin, ADVANCE_PIN_TODAY=date_text)
+            payload = dict(stop_hook_active=active, last_assistant_message="通常の応答本文です。",
+                           transcript_path=transcript)
+            return _run_main(module, payload, overrides)
+
+        def blocked(label, captured, *words):
+            ok, detail, obj = _assert_single_json(captured)
+            if ok:
+                ok = all(word in obj.get("reason", "") for word in words)
+                detail = "reason=%r" % obj.get("reason", "")[:200]
+            results.append(("D-0369 %s → 止める" % label, ok, detail))
+
+        def passed(label, captured):
+            results.append(("D-0369 %s → 止めない" % label, captured == "", "stdout=%r" % captured[:200]))
+
+        day = "2031-06-01"  # 記事のコミットが無い日
+        daily = session("daily", daily_tag, day)
+        actions = ("取れた出典の範囲に題材を絞って", "次の題材へ進む", "合計3件まで", "ARTICLE_SKIP slug=")
+
+        # a
+        blocked("a. 記事の公開なし・見送り行なし（文面に次の行動）", run(day, daily), *actions)
+        # b
+        passed("b. 紅茶の新規記事を公開済み", run("2031-06-02", session("d2", daily_tag, "2031-06-02")))
+
+        # c・d
+        urls = ["https://example.invalid/%d" % i for i in (1, 2, 3)]
+        log = ["- %s | %s | s1" % (day, url) for url in urls]
+        skips = ["ARTICLE_SKIP slug=topic-%d url=%s 出典に記述が無い" % (i + 1, url) for i, url in enumerate(urls)]
+        passed("c. 見送り行3件・URLが記録と一致", run(day, daily, reports=skips, log_lines=log))
+        two_urls = skips[:2] + ["ARTICLE_SKIP slug=topic-3 url=https://example.invalid/none url=%s 理由" % urls[2]]
+        passed("c. 1行に複数URL・1つが記録と一致", run(day, daily, reports=two_urls, log_lines=log))
+        blocked("d. 見送り行が2件", run(day, daily, reports=skips[:2], log_lines=log), *actions)
+        blocked("d. 3件のうち1件のURLが記録に無い", run(day, daily, reports=skips, log_lines=log[:2]), *actions)
+        blocked("d. URLの記録が前日の日付", run(day, daily, reports=skips,
+                log_lines=log[:2] + ["- 2031-05-31 | %s | s1" % urls[2]]), *actions)
+        blocked("d. 同じ題材を3行", run(day, daily, reports=[skips[0]] * 3, log_lines=log), *actions)
+        blocked("d. URLの無い見送り行", run(day, daily, log_lines=log,
+                reports=["ARTICLE_SKIP slug=topic-%d 理由" % i for i in (1, 2, 3)]), *actions)
+
+        # e
+        whisky_tag = '<scheduled-task name="whisky-routine" file="x">\nx\n</scheduled-task>'
+        passed("e. ウイスキーの予約実行", run(day, session("whisky", whisky_tag, day)))
+        passed("e. 手動のセッション", run(day, session("manual", "今日の記事を見せて", day)))
+        window_text = '\n<pasted_content id="x">\n【実行環境】新セッション\n</pasted_content>'
+        passed("e. 窓口の指示文のセッション", run(day, session("window", window_text, day)))
+        passed("e. 前の日に始まった日次の会話の続き", run(day, session("old", daily_tag, "2031-05-31")))
+        passed("e. 会話記録が無い", run(day, os.path.join(workdir, "missing.jsonl")))
+
+        # f
+        passed("f. 2回目の終了（stop_hook_active=true）", run(day, daily, active=True))
+
+        # g
+        captured = run(day, daily, reports=["# r"], pin=pin_next)
+        blocked("g. 先行ピンも未完了（1つの文面に両方の理由）", captured,
+                "紅茶の新規記事の公開コミットがありません", "dummy-pin-slug", module.ADVANCE_PIN_RULE_SECTION)
+
+        # ウイスキーの公開だけの日・改修の扱い
+        blocked("ウイスキーの記事だけを公開した日",
+                run("2031-06-03", session("d3", daily_tag, "2031-06-03")), *actions)
+        revise_day = session("d4", daily_tag, "2031-06-04")
+        passed("改修が題材の日に、その記事を改修", run("2031-06-04", revise_day, tasks=revise_row))
+        blocked("改修が題材の日だが、別の記事の改修だけ",
+                run("2031-06-04", revise_day, tasks=other_revise_row), *actions)
+        blocked("新規記事が題材の日に改修だけ", run("2031-06-04", revise_day, tasks=new_row), *actions)
+    finally:
+        if saved_host is not None:
+            os.environ["CLAUDE_CODE_HOST_SESSION_ID"] = saved_host
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    return results
+
+
 def run_prefix_consistency_cases(module):
     """D-0096: ガバナンス警告【のみ】・トークン追記【のみ】・未commit検知【のみ】の
     それぞれで、build()されたreasonの冒頭がNO_RESUMMARY_PREFIX定数と一致することを
@@ -893,6 +1031,15 @@ def main():
 
     print("\n=== 日次を実施した日の判定（今日節なしでも reports/・記事コミットで働く） ===")
     for description, ok, detail in run_daily_signal_cases(module):
+        total += 1
+        status = "OK" if ok else "NG"
+        if not ok:
+            failures.append(description)
+        suffix = " — %s" % detail if (detail and not ok) else ""
+        print("[%s] %s%s" % (status, description, suffix))
+
+    print("\n=== 記事なしで終わる紅茶の予約実行を1回止める（D-0369） ===")
+    for description, ok, detail in run_article_guard_cases(module):
         total += 1
         status = "OK" if ok else "NG"
         if not ok:
